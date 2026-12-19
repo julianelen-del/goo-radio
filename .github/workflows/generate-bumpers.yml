@@ -28,6 +28,7 @@ jobs:
         run: node scripts/generate-bumpers.mjs
 
       - name: Guardar MP3 en el repo
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

@@ -14,10 +14,10 @@ const BUMPERS = [
   { fileName: "sep-goo-invita.mp3", script: "Gú Invita: te escuchamos." },
   { fileName: "sep-goo-ve.mp3", script: "Gú ve: cine y series." },
   { fileName: "sep-goo-escucha.mp3", script: "Gú escucha: música." },
-  { fileName: "sep-goo-lee.mp3", script: "Gú lee: libros." },
+  { fileName: "sep-goo-lee.mp3", script: "Gú lee: libros y lecturas." },
   { fileName: "sep-goo-mira.mp3", script: "Gú mira: artes visuales." },
   { fileName: "sep-goo-come.mp3", script: "Gú come: cocina y sabores." },
-  { fileName: "sep-goo-libre.mp3", script: "Gú libre." },
+  { fileName: "sep-goo-libre.mp3", script: "Estás escuchando Gú libre." },
   { fileName: "sep-encerrados.mp3", script: "En Gú: Encerrados Afuera Radio." },
   { fileName: "sep-jackpot.mp3", script: "En Gú: Jackpot Cultural." }
 ];
@@ -40,7 +40,6 @@ function createSilenceWav(outPath, sec) {
   runFfmpeg(["-f", "lavfi", "-i", `anullsrc=r=44100:cl=stereo:d=${sec}`, "-c:a", "pcm_s16le", outPath]);
 }
 
-// Efecto inicial: estática de cinta + acorde power-chord distorsionado 90s
 function createSfxInWav(outPath, tmpDir) {
   const rawHit = path.join(tmpDir, "sfx-in-hit.wav");
   runFfmpeg([
@@ -58,7 +57,6 @@ function createSfxInWav(outPath, tmpDir) {
   runFfmpeg(["-i", rawHit, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", outPath]);
 }
 
-// Efecto final: golpe seco de guitarra + corte de cinta
 function createSfxOutWav(outPath, tmpDir) {
   const rawOut = path.join(tmpDir, "sfx-out-raw.wav");
   runFfmpeg([
@@ -74,9 +72,7 @@ function createSfxOutWav(outPath, tmpDir) {
   runFfmpeg(["-i", rawOut, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", outPath]);
 }
 
-// Cortina rock alternativo 90s: bajo + acorde sucio + backbeat de batería lo-fi
 function createAltRockBedWav(outPath, tmpDir) {
-  // Progresión indie/alt-rock 90s (E - E - G - A - C - B - A - G)
   const steps = [
     { bass: 82.41, ch1: 164.81, ch2: 246.94, snare: false },
     { bass: 82.41, ch1: 164.81, ch2: 246.94, snare: false },
@@ -152,6 +148,27 @@ function mixBumper(voiceWav, bedWav, sfxInWav, sfxOutWav, outMp3, tmpDir, tag) {
   ]);
 }
 
+async function generateVoiceWithRetry(ai, script, retries = 2) {
+  const prompt = `Lee en voz alta únicamente la siguiente frase corta en español rioplatense con tono relajado, seco y con actitud indie de radio alternativa de los 90:\n\n${script}`;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const response = await ai.models.generateContent({
+      model: TTS_MODEL,
+      contents: [{ parts: [{ text: prompt }] }],
+      config: {
+        responseModalities: ["AUDIO"],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE_NAME } } }
+      }
+    });
+    const b64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    if (b64) return b64;
+    if (attempt < retries) {
+      console.log("  Respuesta vacía de Gemini, reintentando en 8s...");
+      await new Promise(r => setTimeout(r, 8000));
+    }
+  }
+  return null;
+}
+
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const pending = BUMPERS.filter(b => !fs.existsSync(path.join(OUT_DIR, b.fileName)));
@@ -186,18 +203,11 @@ async function main() {
 
       console.log(`-> Generando ${item.fileName}...`);
       try {
-        const prompt = `Lee este separador radial corto en español rioplatense con tono relajado, seco y con actitud indie de radio alternativa de los 90 (sin sonar como locutor comercial):\n\n${item.script}`;
-        const response = await ai.models.generateContent({
-          model: TTS_MODEL,
-          contents: [{ parts: [{ text: prompt }] }],
-          config: {
-            responseModalities: ["AUDIO"],
-            speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE_NAME } } }
-          }
-        });
-
-        const b64 = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (!b64) throw new Error(`No llegó audio para ${item.fileName}`);
+        const b64 = await generateVoiceWithRetry(ai, item.script, 2);
+        if (!b64) {
+          console.warn(`⚠ No llegó audio para ${item.fileName}, se saltea para no perder los anteriores.`);
+          continue;
+        }
 
         const pcmPath = path.join(tmpDir, `v-${i}.pcm`);
         fs.writeFileSync(pcmPath, Buffer.from(b64, "base64"));
@@ -214,10 +224,10 @@ async function main() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
-          console.warn("⚠ Cuota momentánea alcanzada. Se guardaron los generados hasta acá; volvé a correr el workflow para completar los restantes.");
+          console.warn("⚠ Cuota momentánea alcanzada. Se guardan los generados hasta acá; volvé a correr el workflow para completar los restantes.");
           break;
         }
-        throw err;
+        console.warn(`⚠ Error en ${item.fileName}: ${msg}`);
       }
     }
   } finally {
