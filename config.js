@@ -1,4 +1,4 @@
 window.GOO_CONFIG = {
   SUPABASE_URL: "https://ehsuzgrllnogeiwuroiy.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_DMInPju2qaH4nmlZKcl76Q_NN1xUJoS"
+  SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVoc3V6Z3JsbG5vZ2Vpd3Vyb2l5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2NDAzNjEsImV4cCI6MjExMzIxNjM2MX0.xFvOhI6GvLIvfDgQFMP1nS3oRA5wspzoZLeNzLYU3b4"
 };
