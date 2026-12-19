@@ -58,9 +58,8 @@
             <button class="btn btn-primary btn-sm" onclick="triggerHotline()">☎ 1-800-GOO</button>
           </div>
 
-          <!-- BANDA VISIBLE QUE DICE SIEMPRE QUÉ DJ PROGRAMÓ LA MÚSICA -->
           <div class="yt-dj-strip" id="djCreditStrip">
-            <span>PROGRAMADO POR: <strong id="djCreditName">GOO</strong></span>
+            <span><span id="djCreditLabel">PROGRAMADO POR:</span> <strong id="djCreditName">GOO</strong></span>
             <span id="djCreditSection">ESPERANDO PLAY</span>
           </div>
 
@@ -142,20 +141,20 @@
       </div>
     </section>
 
-    <!-- VIEW 2: GOO INVITA (HABLÁ Y MUSICALIZÁ COMO INVITADO) -->
+    <!-- VIEW 2: GOO INVITA -->
     <section id="view-invite" class="view">
-      <div class="card" style="margin-bottom:16px;">
+      <div class="card" style="margin-bottom:14px;">
         <div class="card-header">
           <span>GOO INVITA · PARTICIPÁ DESDE TU CELULAR O COMPUTADORA</span>
           <button class="btn btn-sm" onclick="switchView('radio')">← Volver a la Radio</button>
         </div>
         <p class="mono" style="font-size:12px; margin:0;">
-          Podés hacer una o ambas cosas. Todo lo que mandes queda guardado y <strong>saldrá al aire cuando GOO le dé el OK</strong>.
+          Todo lo que mandes queda guardado y <strong>saldrá al aire cuando GOO le dé el OK</strong>. Tu nombre va a aparecer en pantalla cuando suene tu audio o tu música.
         </p>
       </div>
 
-      <div class="grid-equal">
-        <!-- OPCIÓN A: GRABAR O SUBIR AUDIO PARA UNA SECCIÓN -->
+      <div class="grid-equal" style="margin-bottom:16px;">
+        <!-- OPCIÓN 1: AUDIO -->
         <div class="card">
           <div class="card-header">
             <span>OPCIÓN 1: HABLÁ EN UNA SECCIÓN (15S A 3M)</span>
@@ -163,12 +162,12 @@
           </div>
 
           <div class="step-box">
-            <strong>Paso 1:</strong> Poné tu nombre, elegí la sección y escribí de qué vas a hablar.<br>
-            <strong>Paso 2:</strong> Grabate acá mismo (o subí un audio de tu celular/PC). Tiene que durar entre <strong>15 segundos y 3 minutos</strong>.<br>
+            <strong>Paso 1:</strong> Poné tu nombre, elegí la sección y de qué vas a hablar.<br>
+            <strong>Paso 2:</strong> <strong>Al inicio del audio, decí quién sos</strong> (ej: <em>"Hola, soy Lucía..."</em>). Grabate acá o subí un archivo de 15s a 3m.<br>
             <strong>Paso 3:</strong> Tocá Enviar. Saldrá al aire cuando GOO le dé el OK.
           </div>
 
-          <label class="field-label">Tu nombre o apodo</label>
+          <label class="field-label">Tu nombre o apodo (se verá en pantalla)</label>
           <input type="text" id="invAuthor" placeholder="Ej: Lucía" />
 
           <label class="field-label">Elegí la sección</label>
@@ -183,7 +182,7 @@
           </div>
 
           <div id="invRecBox" class="rec-box">
-            <div class="mono" style="font-size:11px; color:var(--ink-muted);">MÍNIMO 00:15 · MÁXIMO 03:00</div>
+            <div class="mono" style="font-size:11px; color:var(--ink-muted);">DECÍ TU NOMBRE AL EMPEZAR · MÍN. 00:15 · MÁX. 03:00</div>
             <div id="invRecTimer" class="rec-timer">00:00</div>
             <button id="invRecBtn" class="btn btn-primary" onclick="toggleInviteRecording()">● Empezar a grabar</button>
             <div id="invRecStatus" class="mono" style="font-size:11px; margin-top:8px; color:var(--ink-muted);">
@@ -193,22 +192,19 @@
           </div>
 
           <div id="invUpBox" class="rec-box" style="display:none;">
-            <div class="mono" style="font-size:11px; margin-bottom:8px;">Elegí un archivo (.mp3, .m4a, .wav, .ogg) de 15s a 3m:</div>
+            <div class="mono" style="font-size:11px; margin-bottom:8px;">
+              Subí un archivo (.mp3, .m4a, .wav, .ogg) de 15s a 3m.<br>
+              <em>¿No querés usar tu voz? Podés generarlo con cualquier IA y subir el archivo acá.</em>
+            </div>
             <input type="file" id="invFileInput" accept="audio/*" onchange="handleInviteFile(this)" style="font-family:var(--font-mono); font-size:12px;" />
             <div id="invUpStatus" class="mono" style="font-size:11px; margin-top:8px; color:var(--ink-muted);"></div>
-          </div>
-
-          <label class="field-label">¿Cómo querés presentarte?</label>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; font-family:var(--font-mono); font-size:12px;">
-            <label class="pill-check"><input type="radio" name="invIntro" value="self" checked> Me presento yo en el audio</label>
-            <label class="pill-check"><input type="radio" name="invIntro" value="ai"> Que me presente Goo</label>
           </div>
 
           <button id="invSubmitAudioBtn" class="btn btn-primary" style="width:100%; margin-top:14px;" onclick="submitGuestAudio()">Enviar audio a GOO ▶</button>
           <div id="invAudioDoneBanner" class="notice-box"></div>
         </div>
 
-        <!-- OPCIÓN B: MUSICALIZÁ COMO DJ INVITADO -->
+        <!-- OPCIÓN 2: DJ INVITADO -->
         <div class="card">
           <div class="card-header">
             <span>OPCIÓN 2: MUSICALIZÁ COMO DJ INVITADO (HASTA 5 TEMAS)</span>
@@ -216,9 +212,9 @@
           </div>
 
           <div class="step-box">
-            <strong>Paso 1:</strong> Poné tu nombre de DJ invitado y contá en una línea tu selección.<br>
+            <strong>Paso 1:</strong> Poné tu nombre de DJ invitado (se verá cuando suene tu música).<br>
             <strong>Paso 2:</strong> Buscá hasta <strong>5 canciones</strong> por artista y tema (o pegá links de YouTube).<br>
-            <strong>Paso 3:</strong> Tocá Enviar. Tu bloque saldrá al aire cuando GOO le dé el OK.
+            <strong>Paso 3:</strong> Tocá Enviar. Saldrá al aire cuando GOO le dé el OK.
           </div>
 
           <label class="field-label">Tu nombre como DJ invitado</label>
@@ -251,6 +247,26 @@
           <div id="invDjDoneBanner" class="notice-box"></div>
         </div>
       </div>
+
+      <!-- OPCIÓN 3: PROPONER NUEVA SECCIÓN -->
+      <div class="card">
+        <div class="card-header">
+          <span>OPCIÓN 3: PROPONÉ UNA NUEVA SECCIÓN PARA GOO</span>
+          <span class="badge">FÓRMULA: GOO + VERBO</span>
+        </div>
+        <div class="grid-equal">
+          <div>
+            <label class="field-label">Nombre sugerido de la sección</label>
+            <input type="text" id="propSecName" placeholder="Ej: Goo viaja / Goo juega" />
+          </div>
+          <div>
+            <label class="field-label">¿De qué trataría?</label>
+            <input type="text" id="propSecDesc" placeholder="Ej: Crónicas cortas de viajes o videojuegos" />
+          </div>
+        </div>
+        <button class="btn btn-ink" style="margin-top:12px;" onclick="submitSectionProposal()">Proponer sección a GOO</button>
+        <div id="propSecBanner" class="notice-box"></div>
+      </div>
     </section>
 
     <!-- VIEW 3: ADMIN -->
@@ -267,17 +283,20 @@
       <div id="adminDashboard" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
           <span class="badge badge-ink" id="adminUserBadge">ADMIN CONECTADO</span>
-          <button class="btn btn-sm" onclick="adminLogout()">Cerrar sesión</button>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-sm" onclick="loadPendingForAdmin()">↻ Actualizar pendientes</button>
+            <button class="btn btn-sm" onclick="adminLogout()">Cerrar sesión</button>
+          </div>
         </div>
 
         <div id="adminBannerMsg" class="notice-box"></div>
 
-        <!-- MODERACIÓN DE INVITADOS PENDIENTES -->
-        <div class="grid-equal" style="margin-bottom:16px;">
+        <!-- MODERACIÓN DE PENDIENTES -->
+        <div class="grid-equal" style="margin-bottom:14px;">
           <div class="card">
             <div class="card-header">
               <span>AUDIOS PENDIENTES DE OK</span>
-              <span class="badge badge-red" id="pendingAudioCount">0 PENDIENTES</span>
+              <span class="badge badge-red" id="pendingAudioCount">0 PENDIENTE(S)</span>
             </div>
             <div id="pendingContribsList"></div>
           </div>
@@ -285,9 +304,27 @@
           <div class="card">
             <div class="card-header">
               <span>DJS INVITADOS PENDIENTES DE OK</span>
-              <span class="badge badge-red" id="pendingDjCount">0 PENDIENTES</span>
+              <span class="badge badge-red" id="pendingDjCount">0 PENDIENTE(S)</span>
             </div>
             <div id="pendingDjsList"></div>
+          </div>
+        </div>
+
+        <div class="grid-equal" style="margin-bottom:14px;">
+          <div class="card">
+            <div class="card-header">
+              <span>SECCIONES PROPUESTAS PENDIENTES</span>
+              <span class="badge badge-red" id="pendingSecCount">0 PENDIENTE(S)</span>
+            </div>
+            <div id="pendingSectionsList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span>SEPARADORES DE AUDIO (.MP3)</span>
+              <span class="badge">FIJOS DE GOO</span>
+            </div>
+            <div id="adminSeparatorsList" style="max-height:220px; overflow-y:auto;"></div>
           </div>
         </div>
 

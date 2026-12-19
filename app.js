@@ -10,6 +10,7 @@ const state = {
   includeSeparators: true,
   orderMode: 'sequential',
   musicSource: 'all_music',
+  allSections: [],
   sections: [],
   activeSections: [],
   djs: [],
@@ -19,6 +20,7 @@ const state = {
   pendingContribs: [],
   pendingDjs: [],
   pendingTracks: [],
+  pendingSections: [],
   guestPickedSongs: [],
   truths: [
     "Goo no va a cambiar tu vida. Sólo va a sonar mientras hacés otras cosas.",
@@ -78,7 +80,8 @@ async function initData() {
     fetch('/api/podcasts').then(r => r.json()).catch(() => ({ episodes: [] }))
   ]);
 
-  state.sections = secRes.data || [];
+  state.allSections = secRes.data || [];
+  state.sections = state.allSections.filter(s => s.id !== 'goo_invita');
   if (!state.activeSections.length) state.activeSections = state.sections.map(s => s.id);
   state.djs = djRes.data || [];
   state.tracks = trkRes.data || [];
@@ -90,6 +93,13 @@ async function initData() {
   renderAdminLists();
   buildQueue();
   await checkAdminSession();
+}
+
+function getSepUrl(sectionId) {
+  const found = state.allSections.find(s => s.id === sectionId);
+  if (found && found.separator_url) return found.separator_url;
+  const inv = state.allSections.find(s => s.id === 'goo_invita');
+  return (inv && inv.separator_url) || '';
 }
 
 function buildQueue() {
@@ -114,7 +124,6 @@ function buildQueue() {
     pods = [...pods].sort(() => Math.random() - 0.5);
   }
 
-  // Intercalar secciones habladas y podcasts para ir alternándolos
   const spokenPool = [];
   const maxSpoken = Math.max(contribs.length, pods.length);
   for (let i = 0; i < maxSpoken; i++) {
@@ -127,8 +136,10 @@ function buildQueue() {
         title: c.title,
         audio_url: c.audio_url,
         duration: c.duration_sec,
-        author: c.author_name,
-        sepUrl: sec.separator_url || ''
+        djName: c.author_name,
+        author: `Enviado por: ${c.author_name}`,
+        sepUrl: getSepUrl(c.section_id),
+        sepLabel: `Goo Invita: Te escuchamos · ${sec.name}`
       });
     }
     if (pods[i]) {
@@ -139,8 +150,10 @@ function buildQueue() {
         title: p.title,
         audio_url: p.audio_url,
         duration: p.duration,
+        djName: p.sectionName,
         author: p.sectionName,
-        sepUrl: ''
+        sepUrl: getSepUrl(p.section_id),
+        sepLabel: p.sectionName
       });
     }
   }
@@ -149,34 +162,35 @@ function buildQueue() {
   let songCursor = 0;
   let spokenCursor = 0;
   const totalCycles = Math.max(Math.ceil(songs.length / 4), spokenPool.length, 1);
-  const cappedCycles = Math.min(totalCycles, 45); // Rueda fluida hasta ~220 bloques
+  const cappedCycles = Math.min(totalCycles, 45);
+  const guestSepUrl = getSepUrl('goo_invita');
 
   for (let cycle = 0; cycle < cappedCycles; cycle++) {
-    // 4 o 5 canciones entre sección y sección
     if (songs.length) {
       const songsInBlock = Math.min(songs.length, cycle % 2 === 0 ? 4 : 5);
       for (let j = 0; j < songsInBlock; j++) {
         const s = songs[songCursor % songs.length];
         songCursor++;
         const dj = state.djs.find(d => d.id === s.dj_id);
+        const isGuest = dj && dj.role === 'guest';
         const djLabel = s.is_collective
           ? 'Selección Colectiva'
-          : (dj ? (dj.role === 'guest' ? `Goo Invita: ${dj.name}` : dj.name) : 'GOO');
+          : (dj ? (isGuest ? `${dj.name} (DJ Invitado)` : dj.name) : 'GOO');
 
         if (j === 0 && state.includeSeparators) {
           wheel.push({
             kind: 'separator',
-            sectionName: 'Música Goo',
-            title: `Separador · Música por ${djLabel}`,
+            sectionName: isGuest ? 'Goo Invita' : 'Música Goo',
+            title: isGuest ? `Goo Invita: Te escuchamos (${dj.name})` : `Separador · Música por ${djLabel}`,
             djName: djLabel,
             duration: 4,
-            audio_url: ''
+            audio_url: isGuest ? guestSepUrl : getSepUrl('goo_escucha')
           });
         }
 
         wheel.push({
           kind: 'music',
-          sectionName: dj && dj.role === 'guest' ? 'Goo Invita' : 'Música Goo',
+          sectionName: isGuest ? 'Goo Invita' : 'Música Goo',
           title: s.title,
           youtube_id: s.youtube_id,
           duration: 200,
@@ -186,7 +200,6 @@ function buildQueue() {
       }
     }
 
-    // 1 bloque hablado (sección de oyente o podcast)
     if (spokenPool.length) {
       const sp = spokenPool[spokenCursor % spokenPool.length];
       spokenCursor++;
@@ -194,16 +207,13 @@ function buildQueue() {
         wheel.push({
           kind: 'separator',
           sectionName: sp.sectionName,
-          title: `Separador · ${sp.sectionName}`,
-          djName: sp.author,
+          title: `Separador · ${sp.sepLabel}`,
+          djName: sp.djName,
           duration: 4,
           audio_url: sp.sepUrl
         });
       }
-      wheel.push({
-        ...sp,
-        djName: sp.author
-      });
+      wheel.push(sp);
     }
   }
 
@@ -224,14 +234,17 @@ function updateDisplayOnly() {
     document.getElementById('timeTotal').textContent = formatSec(item.duration);
     document.getElementById('playerBlockLabel').textContent = `AL AIRE · ${item.sectionName.toUpperCase()}`;
 
-    // Mostrar siempre bien claro quién programó la música o el bloque
+    const labelPrefix = item.kind === 'contrib'
+      ? 'ENVÍA ESTE AUDIO:'
+      : (item.kind === 'podcast' ? 'PODCAST:' : 'PROGRAMADO POR:');
+    document.getElementById('djCreditLabel').textContent = labelPrefix;
     document.getElementById('djCreditName').textContent = item.djName || item.author || 'GOO';
     document.getElementById('djCreditSection').textContent = item.sectionName.toUpperCase();
 
     const kindLabels = {
       music: 'MÚSICA YOUTUBE',
       podcast: 'PODCAST',
-      contrib: 'APORTE OYENTE',
+      contrib: 'APORTE INVITADO',
       separator: 'SEPARADOR RADIO'
     };
     document.getElementById('trackKindInfo').textContent = kindLabels[item.kind] || 'AL AIRE';
@@ -413,7 +426,6 @@ function renderSelectors() {
     wrap.appendChild(lbl);
   });
 
-  // Llenar selector de sección de Goo Invita (sin podcasts)
   const invSec = document.getElementById('invSection');
   if (invSec) {
     invSec.innerHTML = '';
@@ -471,10 +483,11 @@ function switchView(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById(`view-${id}`).classList.add('active');
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+  if (id === 'admin') checkAdminSession();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ====== GOO INVITA: AUDIO DESDE CELULAR O PC ======
+// ====== GOO INVITA: AUDIO ======
 let invAudioMode = 'record';
 let invMediaRecorder = null;
 let invChunks = [];
@@ -512,8 +525,8 @@ async function toggleInviteRecording() {
       invMediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) invChunks.push(e.data); };
       invMediaRecorder.onstop = () => {
         stream.getTracks().forEach(t => t.stop());
-        const type = invMediaRecorder.mimeType || 'audio/webm';
-        const blob = new Blob(invChunks, { type: type.startsWith('audio/') ? type : 'audio/webm' });
+        const cleanType = (invMediaRecorder.mimeType || 'audio/webm').split(';')[0];
+        const blob = new Blob(invChunks, { type: cleanType.startsWith('audio/') ? cleanType : 'audio/webm' });
         if (invRecSeconds < 15) {
           invReadyBlob = null;
           status.textContent = `Duró ${invRecSeconds}s. Necesita mínimo 15 segundos. Volvé a grabar.`;
@@ -529,7 +542,7 @@ async function toggleInviteRecording() {
       invMediaRecorder.start();
       invIsRecording = true;
       btn.textContent = '■ Detener grabación';
-      status.textContent = 'Grabando... hablá tranquilo (mín 15s, máx 3m).';
+      status.textContent = 'Grabando... decí tu nombre al principio (mín 15s, máx 3m).';
       clearInterval(invRecInterval);
       invRecInterval = setInterval(() => {
         invRecSeconds++;
@@ -574,7 +587,6 @@ async function submitGuestAudio() {
   const author_name = document.getElementById('invAuthor').value.trim();
   const section_id = document.getElementById('invSection').value;
   const title = document.getElementById('invTitle').value.trim();
-  const intro_type = document.querySelector('input[name="invIntro"]:checked').value;
   const banner = document.getElementById('invAudioDoneBanner');
   const btn = document.getElementById('invSubmitAudioBtn');
 
@@ -587,11 +599,12 @@ async function submitGuestAudio() {
   btn.textContent = 'Subiendo audio...';
 
   try {
-    const ext = (invReadyBlob.type || '').includes('mp4') ? 'm4a' : ((invReadyBlob.type || '').includes('mpeg') ? 'mp3' : 'webm');
+    const cleanMime = ((invReadyBlob.type || 'audio/webm').split(';')[0]).trim();
+    const ext = cleanMime.includes('mp4') ? 'm4a' : (cleanMime.includes('mpeg') ? 'mp3' : 'webm');
     const filePath = `aportes/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
     const { error: upErr } = await sb.storage.from('goo-audios').upload(filePath, invReadyBlob, {
-      contentType: invReadyBlob.type && invReadyBlob.type.startsWith('audio/') ? invReadyBlob.type : 'audio/webm'
+      contentType: cleanMime.startsWith('audio/') ? cleanMime : 'audio/webm'
     });
     if (upErr) throw upErr;
 
@@ -603,7 +616,7 @@ async function submitGuestAudio() {
       audio_url: pubData.publicUrl,
       duration_sec: invReadyDuration,
       source_type: invAudioMode === 'upload' ? 'web_upload' : 'web_record',
-      intro_type,
+      intro_type: 'self',
       side: state.side,
       status: 'pending'
     });
@@ -626,7 +639,7 @@ async function submitGuestAudio() {
   }
 }
 
-// ====== GOO INVITA: DJ INVITADO (HASTA 5 CANCIONES) ======
+// ====== GOO INVITA: DJ INVITADO ======
 async function searchGuestSongs() {
   const q = document.getElementById('guestSongQuery').value.trim();
   const box = document.getElementById('guestSearchResults');
@@ -731,6 +744,30 @@ async function submitGuestDj() {
   }
 }
 
+// ====== PROPONER NUEVA SECCIÓN ======
+async function submitSectionProposal() {
+  const name = document.getElementById('propSecName').value.trim();
+  const description = document.getElementById('propSecDesc').value.trim();
+  const banner = document.getElementById('propSecBanner');
+  if (!name) return showToast('Escribí un nombre para la sección.');
+
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') + '_' + Math.floor(Math.random() * 1000);
+  const { error } = await sb.from('sections').insert({
+    id: slug,
+    name,
+    description: description || 'Sección propuesta por la comunidad',
+    is_active: false,
+    sort_order: 99
+  });
+  if (error) return showToast('Error: ' + error.message);
+
+  document.getElementById('propSecName').value = '';
+  document.getElementById('propSecDesc').value = '';
+  banner.textContent = `✓ ¡RECIBIDO! Tu propuesta "${name}" se sumará cuando GOO le dé el OK.`;
+  banner.classList.add('show');
+  showToast('Propuesta de sección enviada.');
+}
+
 // ====== ADMIN & MODERACIÓN ======
 function showAdminBanner(msg) {
   const el = document.getElementById('adminBannerMsg');
@@ -750,15 +787,18 @@ async function checkAdminSession() {
 }
 
 async function loadPendingForAdmin() {
-  const [pCon, pDj, pTrk] = await Promise.all([
+  const [pCon, pDj, pTrk, pSec] = await Promise.all([
     sb.from('contributions').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
     sb.from('djs').select('*').eq('is_approved', false).order('created_at', { ascending: false }),
-    sb.from('tracks').select('*').eq('is_approved', false)
+    sb.from('tracks').select('*').eq('is_approved', false),
+    sb.from('sections').select('*').eq('is_active', false).order('created_at', { ascending: false })
   ]);
   state.pendingContribs = pCon.data || [];
   state.pendingDjs = pDj.data || [];
   state.pendingTracks = pTrk.data || [];
+  state.pendingSections = pSec.data || [];
   renderPendingModeration();
+  renderAdminSeparators();
 }
 
 function renderPendingModeration() {
@@ -801,6 +841,75 @@ function renderPendingModeration() {
       </div>`;
     dWrap.appendChild(div);
   });
+
+  const sWrap = document.getElementById('pendingSectionsList');
+  document.getElementById('pendingSecCount').textContent = `${state.pendingSections.length} PENDIENTE(S)`;
+  sWrap.innerHTML = state.pendingSections.length ? '' : '<p class="mono" style="font-size:12px; opacity:0.7;">No hay secciones propuestas.</p>';
+
+  state.pendingSections.forEach(sec => {
+    const div = document.createElement('div');
+    div.style.cssText = 'border:var(--border-thin); padding:10px; margin-bottom:10px; font-family:var(--font-mono); font-size:12px;';
+    div.innerHTML = `
+      <strong>${esc(sec.name)}</strong><br>
+      <span style="opacity:0.75;">${esc(sec.description || '')}</span>
+      <div style="display:flex; gap:6px; margin-top:8px;">
+        <button class="btn btn-primary btn-sm" onclick="approveSection('${esc(sec.id)}')">✓ Aprobar sección</button>
+        <button class="btn btn-sm" onclick="rejectSection('${esc(sec.id)}')">✕ Rechazar</button>
+      </div>`;
+    sWrap.appendChild(div);
+  });
+}
+
+function renderAdminSeparators() {
+  const wrap = document.getElementById('adminSeparatorsList');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  state.allSections.forEach(sec => {
+    const div = document.createElement('div');
+    div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:var(--border-thin); font-family:var(--font-mono); font-size:11px;';
+    div.innerHTML = `
+      <span>
+        <strong>${esc(sec.name)}</strong><br>
+        <small style="opacity:0.7;">${sec.separator_url ? '✓ MP3 cargado' : 'Sin MP3 (pausa breve)'}</small>
+      </span>
+      <label class="btn btn-sm" style="cursor:pointer;">
+        ⬆ Subir MP3
+        <input type="file" accept="audio/*" style="display:none;" onchange="uploadSectionSeparator('${esc(sec.id)}', this)" />
+      </label>`;
+    wrap.appendChild(div);
+  });
+}
+
+async function uploadSectionSeparator(secId, input) {
+  const file = input.files[0];
+  if (!file) return;
+  showToast('Subiendo separador...');
+  const cleanMime = ((file.type || 'audio/mpeg').split(';')[0]).trim();
+  const path = `separadores/${secId}-${Date.now()}.mp3`;
+  const { error: upErr } = await sb.storage.from('goo-audios').upload(path, file, {
+    contentType: cleanMime.startsWith('audio/') ? cleanMime : 'audio/mpeg'
+  });
+  if (upErr) return showToast('Error: ' + upErr.message);
+  const { data: pubData } = sb.storage.from('goo-audios').getPublicUrl(path);
+  const { error: dbErr } = await sb.from('sections').update({ separator_url: pubData.publicUrl }).eq('id', secId);
+  if (dbErr) return showToast('Error: ' + dbErr.message);
+  showAdminBanner(`✓ Separador MP3 cargado para "${secId}".`);
+  await initData();
+}
+
+async function approveSection(id) {
+  const { error } = await sb.from('sections').update({ is_active: true }).eq('id', id);
+  if (error) return showToast(error.message);
+  state.activeSections.push(id);
+  showAdminBanner('✓ Nueva sección aprobada y visible en Goo.');
+  await initData();
+}
+
+async function rejectSection(id) {
+  const { error } = await sb.from('sections').delete().eq('id', id);
+  if (error) return showToast(error.message);
+  showAdminBanner('Propuesta rechazada.');
+  await loadPendingForAdmin();
 }
 
 async function moderateContrib(id, status) {
@@ -814,7 +923,7 @@ async function approvePendingDj(djId) {
   const { error: e1 } = await sb.from('djs').update({ is_approved: true }).eq('id', djId);
   const { error: e2 } = await sb.from('tracks').update({ is_approved: true }).eq('dj_id', djId);
   if (e1 || e2) return showToast((e1 || e2).message);
-  showAdminBanner('✓ DJ invitado y sus canciones aprobados. Ya forman parte de la rueda.');
+  showAdminBanner('✓ DJ invitado y sus canciones aprobados.');
   await initData();
 }
 
