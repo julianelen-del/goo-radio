@@ -3,6 +3,19 @@ const sb = window.supabase.createClient(
   window.GOO_CONFIG.SUPABASE_ANON_KEY
 );
 
+const DEFAULT_BUMPERS = {
+  general: '/bumpers/sep-general.mp3',
+  goo_invita: '/bumpers/sep-goo-invita.mp3',
+  goo_ve: '/bumpers/sep-goo-ve.mp3',
+  goo_escucha: '/bumpers/sep-goo-escucha.mp3',
+  goo_lee: '/bumpers/sep-goo-lee.mp3',
+  goo_mira: '/bumpers/sep-goo-mira.mp3',
+  goo_come: '/bumpers/sep-goo-come.mp3',
+  goo_libre: '/bumpers/sep-goo-libre.mp3',
+  encerrados: '/bumpers/sep-encerrados.mp3',
+  jackpot: '/bumpers/sep-jackpot.mp3'
+};
+
 const state = {
   isPlaying: false,
   hasStarted: false,
@@ -236,8 +249,8 @@ async function initData() {
 function getSepUrl(sectionId) {
   const found = state.allSections.find(s => s.id === sectionId);
   if (found && found.separator_url) return found.separator_url;
-  const inv = state.allSections.find(s => s.id === 'goo_invita');
-  return (inv && inv.separator_url) || '';
+  if (DEFAULT_BUMPERS[sectionId]) return DEFAULT_BUMPERS[sectionId];
+  return DEFAULT_BUMPERS.general;
 }
 
 function buildQueue() {
@@ -276,7 +289,7 @@ function buildQueue() {
         djName: c.author_name,
         author: `Enviado por: ${c.author_name}`,
         sepUrl: getSepUrl(c.section_id),
-        sepLabel: `Goo Invita: Te escuchamos · ${sec.name}`
+        sepLabel: sec.name
       });
     }
     if (pods[i]) {
@@ -301,7 +314,6 @@ function buildQueue() {
   let spokenCursor = 0;
   const totalCycles = Math.max(Math.ceil(songs.length / 4), spokenPool.length, 1);
   const cappedCycles = Math.min(totalCycles, 45);
-  const guestSepUrl = getSepUrl('goo_invita');
 
   for (let cycle = 0; cycle < cappedCycles; cycle++) {
     if (songs.length) {
@@ -315,16 +327,15 @@ function buildQueue() {
           ? 'Selección Colectiva'
           : (dj ? (isGuest ? `${dj.name} (DJ Invitado)` : dj.name) : 'GOO');
 
-        const sepAudio = isGuest ? guestSepUrl : getSepUrl('goo_escucha');
-        // Solo agrega el separador si tiene un MP3 real cargado
+        const sepAudio = isGuest ? getSepUrl('goo_invita') : getSepUrl('general');
         if (j === 0 && state.includeSeparators && sepAudio) {
           wheel.push({
             kind: 'separator',
-            sectionId: isGuest ? 'goo_invita' : 'goo_escucha',
-            sectionName: isGuest ? 'Goo Invita' : 'Música Goo',
-            title: isGuest ? `Goo Invita: Te escuchamos (${dj.name})` : `Separador · Música por ${djLabel}`,
+            sectionId: isGuest ? 'goo_invita' : 'general',
+            sectionName: isGuest ? 'Goo Invita' : 'Goo Radio',
+            title: isGuest ? `Goo Invita: Te escuchamos (${dj.name})` : 'Goo Radio: sonidos para tapar pensamientos',
             djName: djLabel,
-            duration: 4,
+            duration: 5,
             audio_url: sepAudio
           });
         }
@@ -352,7 +363,7 @@ function buildQueue() {
           sectionName: sp.sectionName,
           title: `Separador · ${sp.sepLabel}`,
           djName: sp.djName,
-          duration: 4,
+          duration: 5,
           audio_url: sp.sepUrl
         });
       }
@@ -482,7 +493,6 @@ function playCurrent() {
       ytPlayer.playVideo();
     }
 
-    // Watchdog: si tras 4.5s sigue trabado sin arrancar, reintenta playVideo o salta al siguiente
     ytStuckTimer = setTimeout(() => {
       if (!state.isPlaying || !ytReady || !ytPlayer.getPlayerState) return;
       const st = ytPlayer.getPlayerState();
@@ -511,15 +521,17 @@ function playCurrent() {
     return;
   }
 
-  // Bloque de audio (podcast / aporte / separador)
   if (ytReady && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
   document.getElementById('ytPlayerContainer').classList.remove('visible');
   startVisualizer();
 
   if (item.audio_url) {
     audioEl.src = item.audio_url;
-    audioEl.play().catch(() => showToast('Tocá Escuchar Goo para iniciar el audio.'));
     audioEl.onended = () => nextTrack();
+    audioEl.onerror = () => {
+      if (state.isPlaying) nextTrack();
+    };
+    audioEl.play().catch(() => showToast('Tocá Escuchar Goo para iniciar el audio.'));
     progressTimer = setInterval(() => {
       const cur = audioEl.currentTime || 0;
       const dur = audioEl.duration || item.duration;
@@ -1033,15 +1045,18 @@ function renderAdminSeparators() {
   if (!wrap) return;
   wrap.innerHTML = '';
   state.allSections.forEach(sec => {
+    const hasCustom = !!sec.separator_url;
+    const hasDefault = !!DEFAULT_BUMPERS[sec.id];
+    const statusTxt = hasCustom ? '✓ MP3 personalizado' : (hasDefault ? '✓ MP3 activo (/bumpers)' : 'Usa separador general');
     const div = document.createElement('div');
     div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:var(--border-thin); font-family:var(--font-mono); font-size:11px;';
     div.innerHTML = `
       <span>
         <strong>${esc(sec.name)}</strong><br>
-        <small style="opacity:0.7;">${sec.separator_url ? '✓ MP3 cargado' : 'Sin MP3 (pausa breve)'}</small>
+        <small style="opacity:0.7;">${statusTxt}</small>
       </span>
       <label class="btn btn-sm" style="cursor:pointer;">
-        ⬆ Subir MP3
+        ⬆ Cambiar MP3
         <input type="file" accept="audio/*" style="display:none;" onchange="uploadSectionSeparator('${esc(sec.id)}', this)" />
       </label>`;
     wrap.appendChild(div);
