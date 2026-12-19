@@ -40,25 +40,29 @@ function extractTag(block, tag) {
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate');
-  const episodes = [];
+  const grouped = [];
 
   for (const feed of FEEDS) {
+    const list = [];
     try {
       const response = await fetch(feed.url, {
         redirect: 'follow',
         headers: { 'User-Agent': 'GooRadio/1.0' }
       });
-      if (!response.ok) continue;
+      if (!response.ok) {
+        grouped.push(list);
+        continue;
+      }
       const xml = await response.text();
       const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
 
-      for (const item of items.slice(0, 15)) {
+      for (const item of items.slice(0, 100)) {
         const encMatch =
           item.match(/<enclosure[^>]+url=["']([^"']+)["']/i) ||
           item.match(/<media:content[^>]+url=["']([^"']+)["']/i);
         if (!encMatch) continue;
 
-        episodes.push({
+        list.push({
           id: extractTag(item, 'guid') || encMatch[1],
           section_id: feed.id,
           sectionName: feed.sectionName,
@@ -70,6 +74,15 @@ module.exports = async (req, res) => {
       }
     } catch (e) {
       console.error('Error feed', feed.id, e);
+    }
+    grouped.push(list);
+  }
+
+  const episodes = [];
+  const maxLen = Math.max(...grouped.map(g => g.length), 0);
+  for (let i = 0; i < maxLen; i++) {
+    for (const list of grouped) {
+      if (list[i]) episodes.push(list[i]);
     }
   }
 

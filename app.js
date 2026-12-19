@@ -149,6 +149,14 @@ function updateDisplayOnly() {
   document.getElementById('screenSubtitle').textContent = item.author || 'GOO';
   document.getElementById('timeTotal').textContent = formatSec(item.duration);
   document.getElementById('playerBlockLabel').textContent = `BLOQUE ${state.currentIndex + 1} / ${state.queue.length}`;
+
+  const kindLabels = {
+    music: 'MÚSICA YOUTUBE',
+    podcast: 'PODCAST',
+    contrib: 'APORTE OYENTE',
+    separator: 'SEPARADOR RADIO'
+  };
+  document.getElementById('trackKindInfo').textContent = kindLabels[item.kind] || 'AL AIRE';
   document.getElementById('skipBtn').textContent = item.kind === 'podcast' ? 'Saltar episodio ▶|' : 'Siguiente / Saltar ▶|';
   document.querySelectorAll('.queue-item').forEach((el, idx) => el.classList.toggle('current', idx === state.currentIndex));
 }
@@ -158,7 +166,6 @@ function playCurrent() {
   if (!item) return;
   updateDisplayOnly();
 
-  // Detener medios previos
   audioEl.pause();
   if (ytReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
   document.getElementById('ytPlayerContainer').classList.remove('visible');
@@ -166,7 +173,11 @@ function playCurrent() {
 
   if (item.kind === 'music' && item.youtube_id) {
     document.getElementById('ytPlayerContainer').classList.add('visible');
-    if (ytReady) ytPlayer.loadVideoById(item.youtube_id);
+    if (!ytReady) {
+      setTimeout(() => { if (state.isPlaying) playCurrent(); }, 600);
+      return;
+    }
+    ytPlayer.loadVideoById(item.youtube_id);
     progressTimer = setInterval(() => {
       if (ytReady && ytPlayer.getCurrentTime && ytPlayer.getDuration) {
         const cur = ytPlayer.getCurrentTime() || 0;
@@ -191,7 +202,6 @@ function playCurrent() {
       document.getElementById('progressFill').style.width = `${(cur / Math.max(1, dur)) * 100}%`;
     }, 400);
   } else {
-    // Separador sin MP3 cargado aún: pasa suave tras 1.8s
     setTimeout(() => { if (state.isPlaying) nextTrack(); }, 1800);
   }
 }
@@ -315,7 +325,6 @@ function switchView(id) {
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === id));
 }
 
-// ====== ADMIN ======
 async function checkAdminSession() {
   const { data } = await sb.auth.getSession();
   const logged = !!data.session;
