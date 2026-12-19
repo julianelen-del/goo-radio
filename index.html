@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GOO (gú) — Radio Colectiva Mutante</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="container">
+    <div class="manifesto-bar">
+      <div class="manifesto-content">
+        <span class="manifesto-tag">VERDAD GOO</span>
+        <span id="manifestoText">Goo no va a cambiar tu vida. Sólo va a sonar mientras hacés otras cosas.</span>
+      </div>
+      <button class="btn btn-sm" style="background:#F4F2EC; color:#111; padding:2px 8px;" onclick="nextManifesto()">Otra ↻</button>
+    </div>
+
+    <header>
+      <div class="brand">
+        <div class="logo-box" onclick="switchView('radio')">GOO</div>
+        <div class="brand-meta">
+          <strong>RADIO COLECTIVA · INTERACTIVA · MUTANTE</strong>
+          <span>AUDIO REAL + YOUTUBE + JACKPOT CULTURAL</span>
+        </div>
+      </div>
+
+      <nav>
+        <button class="nav-btn active" data-view="radio" onclick="switchView('radio')">Radio</button>
+        <button class="nav-btn" data-view="admin" onclick="switchView('admin')">Admin</button>
+        <div class="cassette-switch" onclick="toggleSide()">
+          <span id="sideALabel" class="active-side">LADO A</span>
+          <span id="sideBLabel">LADO B</span>
+        </div>
+      </nav>
+    </header>
+
+    <!-- RADIO -->
+    <section id="view-radio" class="view active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <span id="playerBlockLabel">CARGANDO PROGRAMACIÓN...</span>
+            <button class="btn btn-primary btn-sm" onclick="triggerHotline()">☎ 1-800-GOO</button>
+          </div>
+
+          <div id="monitorScreen" class="screen-box paused">
+            <div class="screen-halftone"></div>
+            <div id="ytPlayerContainer"><div id="ytPlayer"></div></div>
+
+            <div class="screen-top">
+              <span><span class="on-air-dot"></span><span id="onAirStatus">LISTO</span></span>
+              <span id="screenSerial">GOO // LADO A</span>
+            </div>
+
+            <div class="screen-center">
+              <span id="screenSectionBadge" class="badge badge-red">GOO</span>
+              <div id="screenTitle" class="art-title">Dale Play para escuchar Goo</div>
+              <div id="screenSubtitle" class="art-sub">Conectando con Supabase y podcasts...</div>
+            </div>
+
+            <div class="screen-top">
+              <span id="screenSourceNote">FUENTE: GOO</span>
+              <span id="screenIntroTag">EDICIÓN #001</span>
+            </div>
+          </div>
+
+          <audio id="gooAudio" preload="auto"></audio>
+
+          <div class="progress-wrap" onclick="seekAudio(event)">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+          <div class="time-row">
+            <span id="timeElapsed">00:00</span>
+            <span id="trackKindInfo">ESPERANDO PLAY</span>
+            <span id="timeTotal">00:00</span>
+          </div>
+
+          <div class="controls-row">
+            <button class="btn btn-sm" onclick="prevTrack()">|◀ Anterior</button>
+            <button id="playPauseBtn" class="btn btn-primary" onclick="togglePlay()">▶ Escuchar Goo</button>
+            <button id="skipBtn" class="btn btn-ink" onclick="nextTrack()">Siguiente / Saltar ▶|</button>
+          </div>
+
+          <div class="customize-bar">
+            <button class="customize-toggle" onclick="toggleCustomizePanel()">
+              <span id="customizeSummary">SINTONÍA: TODO ACTIVO</span>
+              <span class="badge" id="customizeChevron">⚙ Personalizar / Filtrar ▾</span>
+            </button>
+            <div id="customizePanel" class="customize-panel">
+              <div id="liveSectionFilters" class="filter-grid"></div>
+              <div class="grid-equal" style="margin-top:12px;">
+                <div>
+                  <label class="field-label">Musicalización</label>
+                  <select id="liveMusicSelect" onchange="changeLiveMusic(this.value)"></select>
+                </div>
+                <div>
+                  <label class="field-label">Orden</label>
+                  <select id="liveOrderSelect" onchange="changeLiveOrder(this.value)">
+                    <option value="sequential">En orden</option>
+                    <option value="random">Al azar</option>
+                  </select>
+                </div>
+              </div>
+              <div style="margin-top:10px;">
+                <label class="pill-check">
+                  <input type="checkbox" id="toggleSeparators" checked onchange="toggleSeparatorsOpt(this.checked)">
+                  Incluir separadores de la radio
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span>LA RUEDA DE GOO</span>
+            <span class="mono" id="queueCount" style="font-size:11px;">0 BLOQUES</span>
+          </div>
+          <ul id="queueList" class="queue-list" style="max-height:480px; overflow-y:auto;"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN -->
+    <section id="view-admin" class="view">
+      <div id="adminLoginCard" class="card" style="max-width:460px; margin:0 auto;">
+        <div class="card-header"><span>INGRESO ADMIN · GOO</span></div>
+        <label class="field-label">Email de administrador</label>
+        <input type="email" id="adminEmail" />
+        <label class="field-label">Contraseña</label>
+        <input type="password" id="adminPassword" />
+        <button class="btn btn-primary" style="margin-top:14px; width:100%;" onclick="adminLogin()">Entrar a Admin</button>
+      </div>
+
+      <div id="adminDashboard" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+          <span class="badge badge-ink" id="adminUserBadge">ADMIN CONECTADO</span>
+          <button class="btn btn-sm" onclick="adminLogout()">Cerrar sesión</button>
+        </div>
+
+        <div class="grid-equal">
+          <div class="card">
+            <div class="card-header"><span>AGREGAR DJ RESIDENTE / GOO INVITA</span></div>
+            <label class="field-label">Nombre del DJ</label>
+            <input type="text" id="newDjName" placeholder="Ej: Lucas (Indie 90s)" />
+            <label class="field-label">Rol</label>
+            <select id="newDjRole">
+              <option value="resident">DJ Residente</option>
+              <option value="guest">Goo Invita (Invitado)</option>
+            </select>
+            <label class="field-label">Texto presentación (para Goo Invita)</label>
+            <input type="text" id="newDjIntro" placeholder="Ej: Hoy en Goo Invita recibimos a..." />
+            <button class="btn btn-primary" style="margin-top:12px;" onclick="createDj()">Guardar DJ</button>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><span>CARGAR CANCIÓN DE YOUTUBE</span></div>
+            <label class="field-label">Artista y título</label>
+            <input type="text" id="newTrackTitle" placeholder="Ej: Pavement - Gold Soundz" />
+            <label class="field-label">Link de YouTube</label>
+            <input type="url" id="newTrackUrl" placeholder="https://www.youtube.com/watch?v=..." />
+            <label class="field-label">Asignar a</label>
+            <select id="newTrackDj"></select>
+            <label class="field-label">Lado</label>
+            <select id="newTrackSide">
+              <option value="A">Lado A</option>
+              <option value="B">Lado B</option>
+            </select>
+            <button class="btn btn-ink" style="margin-top:12px;" onclick="createTrack()">Guardar canción</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="config.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="app.js"></script>
+</body>
+</html>
