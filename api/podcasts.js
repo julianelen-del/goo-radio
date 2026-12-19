@@ -3,13 +3,12 @@ const FEEDS = [
     id: 'jackpot',
     sectionName: 'Jackpot Cultural',
     url: 'https://jackpot-cultural-app.vercel.app/podcast.xml'
+  },
+  {
+    id: 'encerrados',
+    sectionName: 'Encerrados Afuera Radio',
+    url: 'https://feeds.feedburner.com/Encerrados_Afuera_Podcasts'
   }
-  // Cuando tu socio te pase el Feed RSS de Encerrados Afuera, descomentá y pegalo acá:
-  // ,{
-  //   id: 'encerrados',
-  //   sectionName: 'Encerrados Afuera Radio',
-  //   url: 'https://URL_DEL_RSS_DE_ENCERRADOS_AFUERA'
-  // }
 ];
 
 function decodeXml(str = '') {
@@ -26,16 +25,16 @@ function decodeXml(str = '') {
 
 function parseDuration(raw = '') {
   const clean = decodeXml(raw);
-  if (!clean) return 180;
+  if (!clean) return 1800;
   if (/^\d+$/.test(clean)) return parseInt(clean, 10);
   const parts = clean.split(':').map(Number);
   if (parts.length === 2) return parts[0] * 60 + parts[1];
   if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-  return 180;
+  return 1800;
 }
 
 function extractTag(block, tag) {
-  const m = block.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
+  const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, 'i'));
   return m ? decodeXml(m[1]) : '';
 }
 
@@ -45,14 +44,20 @@ module.exports = async (req, res) => {
 
   for (const feed of FEEDS) {
     try {
-      const response = await fetch(feed.url);
+      const response = await fetch(feed.url, {
+        redirect: 'follow',
+        headers: { 'User-Agent': 'GooRadio/1.0' }
+      });
       if (!response.ok) continue;
       const xml = await response.text();
-      const items = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
+      const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
 
       for (const item of items.slice(0, 15)) {
-        const encMatch = item.match(/<enclosure[^>]+url=["']([^"']+)["']/i);
+        const encMatch =
+          item.match(/<enclosure[^>]+url=["']([^"']+)["']/i) ||
+          item.match(/<media:content[^>]+url=["']([^"']+)["']/i);
         if (!encMatch) continue;
+
         episodes.push({
           id: extractTag(item, 'guid') || encMatch[1],
           section_id: feed.id,
