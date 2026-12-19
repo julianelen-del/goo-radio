@@ -146,6 +146,7 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 }
 .btn:hover { background: var(--surface-alt); }
 .btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent); filter: brightness(0.9); }
 .btn-ink { background: var(--ink); color: var(--surface); }
 .btn-sm { padding: 6px 10px; font-size: 11px; }
 
