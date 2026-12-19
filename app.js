@@ -16,6 +16,10 @@ const state = {
   tracks: [],
   contributions: [],
   podcastEpisodes: [],
+  pendingContribs: [],
+  pendingDjs: [],
+  pendingTracks: [],
+  guestPickedSongs: [],
   truths: [
     "Goo no va a cambiar tu vida. Sólo va a sonar mientras hacés otras cosas.",
     "Si un episodio te aburre, saltalo. Nadie se ofende."
@@ -42,7 +46,7 @@ window.onYouTubeIframeAPIReady = function () {
         if (e.data === YT.PlayerState.ENDED) nextTrack();
       },
       onError: () => {
-        showToast('Video no disponible para embeber, saltando al siguiente...');
+        showToast('Video bloqueado por YouTube, saltando al siguiente...');
         nextTrack();
       }
     }
@@ -53,7 +57,7 @@ function esc(str = '') {
   return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
 }
 
-function extractYoutubeId(url) {
+function extractYoutubeId(url = '') {
   const m = url.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
   return m ? m[1] : null;
 }
@@ -68,7 +72,7 @@ async function initData() {
   const [secRes, djRes, trkRes, conRes, truRes, podRes] = await Promise.all([
     sb.from('sections').select('*').eq('is_active', true).order('sort_order'),
     sb.from('djs').select('*').eq('is_approved', true).order('created_at', { ascending: true }),
-    sb.from('tracks').select('*').order('created_at', { ascending: false }),
+    sb.from('tracks').select('*').eq('is_approved', true).order('created_at', { ascending: false }),
     sb.from('contributions').select('*').eq('status', 'approved').order('created_at', { ascending: false }),
     sb.from('truths').select('*').eq('is_approved', true),
     fetch('/api/podcasts').then(r => r.json()).catch(() => ({ episodes: [] }))
@@ -85,7 +89,7 @@ async function initData() {
   renderSelectors();
   renderAdminLists();
   buildQueue();
-  checkAdminSession();
+  await checkAdminSession();
 }
 
 function buildQueue() {
@@ -110,35 +114,96 @@ function buildQueue() {
     pods = [...pods].sort(() => Math.random() - 0.5);
   }
 
-  const wheel = [];
-  const cycles = Math.max(songs.length, contribs.length, pods.length, 1);
-
-  for (let i = 0; i < cycles; i++) {
-    if (songs.length) {
-      const s = songs[i % songs.length];
-      const dj = state.djs.find(d => d.id === s.dj_id);
-      const label = s.is_collective ? 'Colectiva' : (dj ? dj.name : 'Música Goo');
-      if (state.includeSeparators) {
-        wheel.push({ kind: 'separator', sectionName: label, title: `Separador · ${label}`, duration: 4, audio_url: '' });
-      }
-      wheel.push({ kind: 'music', sectionName: label, title: s.title, youtube_id: s.youtube_id, duration: 200, author: 'YouTube' });
-    }
-
-    if (contribs.length) {
-      const c = contribs[i % contribs.length];
+  // Intercalar secciones habladas y podcasts para ir alternándolos
+  const spokenPool = [];
+  const maxSpoken = Math.max(contribs.length, pods.length);
+  for (let i = 0; i < maxSpoken; i++) {
+    if (contribs[i]) {
+      const c = contribs[i];
       const sec = state.sections.find(s => s.id === c.section_id) || { name: 'Goo' };
-      if (state.includeSeparators) {
-        wheel.push({ kind: 'separator', sectionName: sec.name, title: `Separador · ${sec.name}`, duration: 4, audio_url: sec.separator_url || '' });
+      spokenPool.push({
+        kind: 'contrib',
+        sectionName: sec.name,
+        title: c.title,
+        audio_url: c.audio_url,
+        duration: c.duration_sec,
+        author: c.author_name,
+        sepUrl: sec.separator_url || ''
+      });
+    }
+    if (pods[i]) {
+      const p = pods[i];
+      spokenPool.push({
+        kind: 'podcast',
+        sectionName: p.sectionName,
+        title: p.title,
+        audio_url: p.audio_url,
+        duration: p.duration,
+        author: p.sectionName,
+        sepUrl: ''
+      });
+    }
+  }
+
+  const wheel = [];
+  let songCursor = 0;
+  let spokenCursor = 0;
+  const totalCycles = Math.max(Math.ceil(songs.length / 4), spokenPool.length, 1);
+  const cappedCycles = Math.min(totalCycles, 45); // Rueda fluida hasta ~220 bloques
+
+  for (let cycle = 0; cycle < cappedCycles; cycle++) {
+    // 4 o 5 canciones entre sección y sección
+    if (songs.length) {
+      const songsInBlock = Math.min(songs.length, cycle % 2 === 0 ? 4 : 5);
+      for (let j = 0; j < songsInBlock; j++) {
+        const s = songs[songCursor % songs.length];
+        songCursor++;
+        const dj = state.djs.find(d => d.id === s.dj_id);
+        const djLabel = s.is_collective
+          ? 'Selección Colectiva'
+          : (dj ? (dj.role === 'guest' ? `Goo Invita: ${dj.name}` : dj.name) : 'GOO');
+
+        if (j === 0 && state.includeSeparators) {
+          wheel.push({
+            kind: 'separator',
+            sectionName: 'Música Goo',
+            title: `Separador · Música por ${djLabel}`,
+            djName: djLabel,
+            duration: 4,
+            audio_url: ''
+          });
+        }
+
+        wheel.push({
+          kind: 'music',
+          sectionName: dj && dj.role === 'guest' ? 'Goo Invita' : 'Música Goo',
+          title: s.title,
+          youtube_id: s.youtube_id,
+          duration: 200,
+          djName: djLabel,
+          author: `Programado por: ${djLabel}`
+        });
       }
-      wheel.push({ kind: 'contrib', sectionName: sec.name, title: c.title, audio_url: c.audio_url, duration: c.duration_sec, author: c.author_name });
     }
 
-    if (pods.length) {
-      const p = pods[i % pods.length];
+    // 1 bloque hablado (sección de oyente o podcast)
+    if (spokenPool.length) {
+      const sp = spokenPool[spokenCursor % spokenPool.length];
+      spokenCursor++;
       if (state.includeSeparators) {
-        wheel.push({ kind: 'separator', sectionName: p.sectionName, title: `Separador · ${p.sectionName}`, duration: 4, audio_url: '' });
+        wheel.push({
+          kind: 'separator',
+          sectionName: sp.sectionName,
+          title: `Separador · ${sp.sectionName}`,
+          djName: sp.author,
+          duration: 4,
+          audio_url: sp.sepUrl
+        });
       }
-      wheel.push({ kind: 'podcast', sectionName: p.sectionName, title: p.title, audio_url: p.audio_url, duration: p.duration, author: p.sectionName });
+      wheel.push({
+        ...sp,
+        djName: sp.author
+      });
     }
   }
 
@@ -158,6 +223,10 @@ function updateDisplayOnly() {
     document.getElementById('screenSubtitle').textContent = item.author || 'GOO';
     document.getElementById('timeTotal').textContent = formatSec(item.duration);
     document.getElementById('playerBlockLabel').textContent = `AL AIRE · ${item.sectionName.toUpperCase()}`;
+
+    // Mostrar siempre bien claro quién programó la música o el bloque
+    document.getElementById('djCreditName').textContent = item.djName || item.author || 'GOO';
+    document.getElementById('djCreditSection').textContent = item.sectionName.toUpperCase();
 
     const kindLabels = {
       music: 'MÚSICA YOUTUBE',
@@ -187,7 +256,7 @@ function renderHistoryPanel() {
   if (current) {
     const liNow = document.createElement('li');
     liNow.className = 'queue-item current';
-    liNow.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">▶ AHORA · ${esc(current.sectionName)}: ${esc(current.title)}</span><span>${formatSec(current.duration)}</span>`;
+    liNow.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">▶ AHORA · ${esc(current.title)} <small>(${esc(current.djName || current.sectionName)})</small></span><span>${formatSec(current.duration)}</span>`;
     list.appendChild(liNow);
   }
 
@@ -212,7 +281,7 @@ function renderHistoryPanel() {
         else playCurrent();
       }
     };
-    li.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">YA SONÓ · ${esc(item.sectionName)}: ${esc(item.title)}</span><span>${formatSec(item.duration)}</span>`;
+    li.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">YA SONÓ · ${esc(item.title)} <small style="opacity:0.7;">(${esc(item.djName || item.sectionName)})</small></span><span>${formatSec(item.duration)}</span>`;
     list.appendChild(li);
   });
 }
@@ -344,6 +413,15 @@ function renderSelectors() {
     wrap.appendChild(lbl);
   });
 
+  // Llenar selector de sección de Goo Invita (sin podcasts)
+  const invSec = document.getElementById('invSection');
+  if (invSec) {
+    invSec.innerHTML = '';
+    state.sections.filter(s => s.id !== 'encerrados' && s.id !== 'jackpot').forEach(sec => {
+      invSec.innerHTML += `<option value="${esc(sec.id)}">${esc(sec.name)} (${esc(sec.description || '')})</option>`;
+    });
+  }
+
   const sel = document.getElementById('liveMusicSelect');
   sel.innerHTML = `<option value="all_music">Mix completo</option>`;
   state.djs.forEach(dj => {
@@ -358,6 +436,14 @@ function renderSelectors() {
     trackDjSel.innerHTML = `<option value="collective">Pool Colectivo (Oyentes)</option>`;
     state.djs.forEach(dj => { trackDjSel.innerHTML += `<option value="${dj.id}">${esc(dj.name)}</option>`; });
     if (prev) trackDjSel.value = prev;
+  }
+
+  const filterSel = document.getElementById('adminTrackFilterDj');
+  if (filterSel) {
+    const prevF = filterSel.value;
+    filterSel.innerHTML = `<option value="all">Todos los DJs</option><option value="collective">Colectiva</option>`;
+    state.djs.forEach(dj => { filterSel.innerHTML += `<option value="${dj.id}">${esc(dj.name)}</option>`; });
+    if (prevF) filterSel.value = prevF;
   }
 }
 
@@ -385,15 +471,351 @@ function switchView(id) {
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById(`view-${id}`).classList.add('active');
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === id));
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// ====== ADMIN ======
+// ====== GOO INVITA: AUDIO DESDE CELULAR O PC ======
+let invAudioMode = 'record';
+let invMediaRecorder = null;
+let invChunks = [];
+let invRecInterval = null;
+let invRecSeconds = 0;
+let invIsRecording = false;
+let invReadyBlob = null;
+let invReadyDuration = 0;
+
+function setInviteAudioMode(mode) {
+  invAudioMode = mode;
+  document.getElementById('invRecBox').style.display = mode === 'record' ? 'block' : 'none';
+  document.getElementById('invUpBox').style.display = mode === 'upload' ? 'block' : 'none';
+  document.getElementById('invTabRec').classList.toggle('btn-ink', mode === 'record');
+  document.getElementById('invTabUp').classList.toggle('btn-ink', mode === 'upload');
+}
+
+async function toggleInviteRecording() {
+  const btn = document.getElementById('invRecBtn');
+  const status = document.getElementById('invRecStatus');
+  const preview = document.getElementById('invRecPreview');
+
+  if (!invIsRecording) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+      invMediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      invChunks = [];
+      invReadyBlob = null;
+      invRecSeconds = 0;
+      preview.style.display = 'none';
+
+      invMediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) invChunks.push(e.data); };
+      invMediaRecorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        const type = invMediaRecorder.mimeType || 'audio/webm';
+        const blob = new Blob(invChunks, { type: type.startsWith('audio/') ? type : 'audio/webm' });
+        if (invRecSeconds < 15) {
+          invReadyBlob = null;
+          status.textContent = `Duró ${invRecSeconds}s. Necesita mínimo 15 segundos. Volvé a grabar.`;
+        } else {
+          invReadyBlob = blob;
+          invReadyDuration = invRecSeconds;
+          preview.src = URL.createObjectURL(blob);
+          preview.style.display = 'block';
+          status.textContent = `¡Grabado (${formatSec(invRecSeconds)})! Escuchalo abajo y tocá Enviar.`;
+        }
+      };
+
+      invMediaRecorder.start();
+      invIsRecording = true;
+      btn.textContent = '■ Detener grabación';
+      status.textContent = 'Grabando... hablá tranquilo (mín 15s, máx 3m).';
+      clearInterval(invRecInterval);
+      invRecInterval = setInterval(() => {
+        invRecSeconds++;
+        document.getElementById('invRecTimer').textContent = formatSec(invRecSeconds);
+        if (invRecSeconds >= 180) {
+          toggleInviteRecording();
+          showToast('Llegaste al máximo de 3 minutos.');
+        }
+      }, 1000);
+    } catch (err) {
+      status.textContent = 'No se pudo abrir el micrófono. Podés usar "Subir archivo de audio" arriba.';
+    }
+  } else {
+    invIsRecording = false;
+    clearInterval(invRecInterval);
+    btn.textContent = '● Grabar de nuevo';
+    if (invMediaRecorder && invMediaRecorder.state !== 'inactive') invMediaRecorder.stop();
+  }
+}
+
+function handleInviteFile(input) {
+  const file = input.files[0];
+  const status = document.getElementById('invUpStatus');
+  invReadyBlob = null;
+  if (!file) return;
+
+  const tempAudio = document.createElement('audio');
+  tempAudio.src = URL.createObjectURL(file);
+  tempAudio.onloadedmetadata = () => {
+    const dur = Math.round(tempAudio.duration);
+    if (dur < 15 || dur > 180) {
+      status.textContent = `Este archivo dura ${formatSec(dur)}. Debe durar entre 00:15 y 03:00.`;
+    } else {
+      invReadyBlob = file;
+      invReadyDuration = dur;
+      status.textContent = `Archivo "${file.name}" listo (${formatSec(dur)}).`;
+    }
+  };
+}
+
+async function submitGuestAudio() {
+  const author_name = document.getElementById('invAuthor').value.trim();
+  const section_id = document.getElementById('invSection').value;
+  const title = document.getElementById('invTitle').value.trim();
+  const intro_type = document.querySelector('input[name="invIntro"]:checked').value;
+  const banner = document.getElementById('invAudioDoneBanner');
+  const btn = document.getElementById('invSubmitAudioBtn');
+
+  if (!author_name || !title) return showToast('Completá tu nombre y el título del aporte.');
+  if (!invReadyBlob || invReadyDuration < 15 || invReadyDuration > 180) {
+    return showToast('Grabá o subí un audio válido de 15 segundos a 3 minutos.');
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Subiendo audio...';
+
+  try {
+    const ext = (invReadyBlob.type || '').includes('mp4') ? 'm4a' : ((invReadyBlob.type || '').includes('mpeg') ? 'mp3' : 'webm');
+    const filePath = `aportes/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+    const { error: upErr } = await sb.storage.from('goo-audios').upload(filePath, invReadyBlob, {
+      contentType: invReadyBlob.type && invReadyBlob.type.startsWith('audio/') ? invReadyBlob.type : 'audio/webm'
+    });
+    if (upErr) throw upErr;
+
+    const { data: pubData } = sb.storage.from('goo-audios').getPublicUrl(filePath);
+    const { error: dbErr } = await sb.from('contributions').insert({
+      section_id,
+      title,
+      author_name,
+      audio_url: pubData.publicUrl,
+      duration_sec: invReadyDuration,
+      source_type: invAudioMode === 'upload' ? 'web_upload' : 'web_record',
+      intro_type,
+      side: state.side,
+      status: 'pending'
+    });
+    if (dbErr) throw dbErr;
+
+    invReadyBlob = null;
+    invReadyDuration = 0;
+    document.getElementById('invTitle').value = '';
+    document.getElementById('invRecTimer').textContent = '00:00';
+    document.getElementById('invRecPreview').style.display = 'none';
+    document.getElementById('invRecStatus').textContent = 'Audio enviado.';
+    banner.textContent = '✓ ¡RECIBIDO! Tu audio quedó guardado y saldrá al aire cuando GOO le dé el OK.';
+    banner.classList.add('show');
+    showToast('¡Audio enviado a GOO!');
+  } catch (e) {
+    showToast('Error al subir: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Enviar audio a GOO ▶';
+  }
+}
+
+// ====== GOO INVITA: DJ INVITADO (HASTA 5 CANCIONES) ======
+async function searchGuestSongs() {
+  const q = document.getElementById('guestSongQuery').value.trim();
+  const box = document.getElementById('guestSearchResults');
+  if (!q) return showToast('Escribí artista y canción.');
+  box.innerHTML = '<div class="mono" style="font-size:11px; padding:6px;">Buscando en YouTube...</div>';
+
+  try {
+    const r = await fetch(`/api/yt-search?q=${encodeURIComponent(q)}`);
+    const data = await r.json();
+    if (!data.results || !data.results.length) {
+      box.innerHTML = '<div class="mono" style="font-size:11px;">No encontramos resultados. Probá pegar el link directo abajo.</div>';
+      return;
+    }
+    box.innerHTML = '';
+    data.results.slice(0, 4).forEach(it => {
+      const div = document.createElement('div');
+      div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px; border:var(--border-thin); margin-bottom:5px; font-family:var(--font-mono); font-size:11px;';
+      div.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(it.title)}</span><button class="btn btn-primary btn-sm">+ Elegir</button>`;
+      div.querySelector('button').onclick = () => addGuestPickedSong(it.title, it.videoId);
+      box.appendChild(div);
+    });
+  } catch (e) {
+    box.innerHTML = '<div class="mono" style="font-size:11px;">Error al buscar.</div>';
+  }
+}
+
+function addGuestPickedSong(title, videoId) {
+  if (state.guestPickedSongs.length >= 5) return showToast('Máximo 5 canciones como DJ invitado.');
+  state.guestPickedSongs.push({ title, videoId });
+  document.getElementById('guestSongQuery').value = '';
+  document.getElementById('guestSearchResults').innerHTML = '';
+  renderGuestPicked();
+}
+
+function addGuestManualSong() {
+  const title = document.getElementById('guestManualTitle').value.trim();
+  const url = document.getElementById('guestManualUrl').value.trim();
+  const vid = extractYoutubeId(url);
+  if (!title || !vid) return showToast('Poné título y un link válido de YouTube.');
+  addGuestPickedSong(title, vid);
+  document.getElementById('guestManualTitle').value = '';
+  document.getElementById('guestManualUrl').value = '';
+}
+
+function removeGuestSong(idx) {
+  state.guestPickedSongs.splice(idx, 1);
+  renderGuestPicked();
+}
+
+function renderGuestPicked() {
+  const list = document.getElementById('guestPickedList');
+  document.getElementById('guestSongCountBadge').textContent = `${state.guestPickedSongs.length} / 5`;
+  list.innerHTML = state.guestPickedSongs.length ? '' : '<li class="queue-item" style="opacity:0.65;">Todavía no sumaste canciones.</li>';
+  state.guestPickedSongs.forEach((s, idx) => {
+    const li = document.createElement('li');
+    li.className = 'queue-item';
+    li.innerHTML = `<span>${idx + 1}. ${esc(s.title)}</span><button class="btn btn-sm" onclick="removeGuestSong(${idx})">✕</button>`;
+    list.appendChild(li);
+  });
+}
+
+async function submitGuestDj() {
+  const name = document.getElementById('guestDjName').value.trim();
+  const bio = document.getElementById('guestDjBio').value.trim();
+  const banner = document.getElementById('invDjDoneBanner');
+  if (!name) return showToast('Poné tu nombre de DJ invitado.');
+  if (!state.guestPickedSongs.length) return showToast('Sumá al menos 1 canción (hasta 5).');
+
+  try {
+    const djId = crypto.randomUUID();
+    const { error: djErr } = await sb.from('djs').insert({
+      id: djId,
+      name,
+      bio,
+      role: 'guest',
+      intro_text: bio || `Selección especial de ${name}`,
+      is_approved: false
+    });
+    if (djErr) throw djErr;
+
+    const rows = state.guestPickedSongs.map(s => ({
+      title: s.title,
+      youtube_url: `https://www.youtube.com/watch?v=${s.videoId}`,
+      youtube_id: s.videoId,
+      dj_id: djId,
+      is_collective: false,
+      side: 'A',
+      is_approved: false
+    }));
+    const { error: trkErr } = await sb.from('tracks').insert(rows);
+    if (trkErr) throw trkErr;
+
+    state.guestPickedSongs = [];
+    document.getElementById('guestDjName').value = '';
+    document.getElementById('guestDjBio').value = '';
+    renderGuestPicked();
+    banner.textContent = `✓ ¡RECIBIDO! Tu bloque "${name}" con ${rows.length} canciones saldrá al aire cuando GOO le dé el OK.`;
+    banner.classList.add('show');
+    showToast('¡Selección de DJ enviada a GOO!');
+  } catch (e) {
+    showToast('Error al enviar: ' + e.message);
+  }
+}
+
+// ====== ADMIN & MODERACIÓN ======
+function showAdminBanner(msg) {
+  const el = document.getElementById('adminBannerMsg');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+
 async function checkAdminSession() {
   const { data } = await sb.auth.getSession();
   const logged = !!data.session;
   document.getElementById('adminLoginCard').style.display = logged ? 'none' : 'block';
   document.getElementById('adminDashboard').style.display = logged ? 'block' : 'none';
-  if (logged) document.getElementById('adminUserBadge').textContent = `ADMIN: ${data.session.user.email}`;
+  if (logged) {
+    document.getElementById('adminUserBadge').textContent = `ADMIN: ${data.session.user.email}`;
+    await loadPendingForAdmin();
+  }
+}
+
+async function loadPendingForAdmin() {
+  const [pCon, pDj, pTrk] = await Promise.all([
+    sb.from('contributions').select('*').eq('status', 'pending').order('created_at', { ascending: false }),
+    sb.from('djs').select('*').eq('is_approved', false).order('created_at', { ascending: false }),
+    sb.from('tracks').select('*').eq('is_approved', false)
+  ]);
+  state.pendingContribs = pCon.data || [];
+  state.pendingDjs = pDj.data || [];
+  state.pendingTracks = pTrk.data || [];
+  renderPendingModeration();
+}
+
+function renderPendingModeration() {
+  const cWrap = document.getElementById('pendingContribsList');
+  document.getElementById('pendingAudioCount').textContent = `${state.pendingContribs.length} PENDIENTE(S)`;
+  cWrap.innerHTML = state.pendingContribs.length ? '' : '<p class="mono" style="font-size:12px; opacity:0.7;">No hay audios pendientes.</p>';
+
+  state.pendingContribs.forEach(c => {
+    const sec = state.sections.find(s => s.id === c.section_id);
+    const div = document.createElement('div');
+    div.style.cssText = 'border:var(--border-thin); padding:10px; margin-bottom:10px; font-family:var(--font-mono); font-size:12px;';
+    div.innerHTML = `
+      <strong>${esc(c.title)}</strong><br>
+      <span style="opacity:0.75;">Por ${esc(c.author_name)} · ${esc(sec ? sec.name : c.section_id)} · ${formatSec(c.duration_sec)}</span>
+      <audio controls src="${esc(c.audio_url)}" style="width:100%; margin:8px 0;"></audio>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-primary btn-sm" onclick="moderateContrib('${c.id}', 'approved')">✓ Aprobar y sacar al aire</button>
+        <button class="btn btn-sm" onclick="moderateContrib('${c.id}', 'rejected')">✕ Rechazar</button>
+      </div>`;
+    cWrap.appendChild(div);
+  });
+
+  const dWrap = document.getElementById('pendingDjsList');
+  document.getElementById('pendingDjCount').textContent = `${state.pendingDjs.length} PENDIENTE(S)`;
+  dWrap.innerHTML = state.pendingDjs.length ? '' : '<p class="mono" style="font-size:12px; opacity:0.7;">No hay DJs invitados pendientes.</p>';
+
+  state.pendingDjs.forEach(dj => {
+    const tracks = state.pendingTracks.filter(t => t.dj_id === dj.id);
+    const div = document.createElement('div');
+    div.style.cssText = 'border:var(--border-thin); padding:10px; margin-bottom:10px; font-family:var(--font-mono); font-size:12px;';
+    div.innerHTML = `
+      <strong>${esc(dj.name)}</strong> (${tracks.length} temas)<br>
+      <span style="opacity:0.75;">${esc(dj.intro_text || dj.bio || '')}</span>
+      <ul style="margin:6px 0; padding-left:18px; font-size:11px;">
+        ${tracks.map(t => `<li>${esc(t.title)}</li>`).join('')}
+      </ul>
+      <div style="display:flex; gap:6px; margin-top:8px;">
+        <button class="btn btn-primary btn-sm" onclick="approvePendingDj('${dj.id}')">✓ Aprobar DJ y temas</button>
+        <button class="btn btn-sm" onclick="deleteDj('${dj.id}')">✕ Rechazar</button>
+      </div>`;
+    dWrap.appendChild(div);
+  });
+}
+
+async function moderateContrib(id, status) {
+  const { error } = await sb.from('contributions').update({ status }).eq('id', id);
+  if (error) return showToast(error.message);
+  showAdminBanner(status === 'approved' ? '✓ Audio aprobado y sumado a la radio en vivo.' : 'Audio rechazado.');
+  await initData();
+}
+
+async function approvePendingDj(djId) {
+  const { error: e1 } = await sb.from('djs').update({ is_approved: true }).eq('id', djId);
+  const { error: e2 } = await sb.from('tracks').update({ is_approved: true }).eq('dj_id', djId);
+  if (e1 || e2) return showToast((e1 || e2).message);
+  showAdminBanner('✓ DJ invitado y sus canciones aprobados. Ya forman parte de la rueda.');
+  await initData();
 }
 
 async function adminLogin() {
@@ -401,7 +823,7 @@ async function adminLogin() {
   const password = document.getElementById('adminPassword').value;
   const { error } = await sb.auth.signInWithPassword({ email, password });
   if (error) return showToast('Error de ingreso: ' + error.message);
-  checkAdminSession();
+  await checkAdminSession();
   showToast('Sesión Admin iniciada.');
 }
 
@@ -413,7 +835,7 @@ async function adminLogout() {
 function renderAdminLists() {
   const djList = document.getElementById('adminDjList');
   if (djList) {
-    djList.innerHTML = state.djs.length ? '' : '<li class="queue-item">No hay DJs cargados todavía.</li>';
+    djList.innerHTML = state.djs.length ? '' : '<li class="queue-item">No hay DJs aprobados.</li>';
     state.djs.forEach(dj => {
       const li = document.createElement('li');
       li.className = 'queue-item';
@@ -429,10 +851,20 @@ function renderAdminLists() {
     });
   }
 
+  const filterVal = document.getElementById('adminTrackFilterDj')?.value || 'all';
+  const filteredTracks = state.tracks.filter(t => {
+    if (filterVal === 'all') return true;
+    if (filterVal === 'collective') return t.is_collective;
+    return t.dj_id === filterVal;
+  });
+
+  const badge = document.getElementById('adminTrackCountBadge');
+  if (badge) badge.textContent = `CANCIONES CARGADAS (${filteredTracks.length})`;
+
   const trkList = document.getElementById('adminTrackList');
   if (trkList) {
-    trkList.innerHTML = state.tracks.length ? '' : '<li class="queue-item">No hay canciones cargadas todavía.</li>';
-    state.tracks.forEach(t => {
+    trkList.innerHTML = filteredTracks.length ? '' : '<li class="queue-item">No hay canciones en este filtro.</li>';
+    filteredTracks.forEach(t => {
       const dj = state.djs.find(d => d.id === t.dj_id);
       const who = t.is_collective ? 'Colectiva' : (dj ? dj.name : 'Sin DJ');
       const li = document.createElement('li');
@@ -475,19 +907,14 @@ async function saveDj() {
   const intro_text = document.getElementById('newDjIntro').value.trim();
   if (!name) return showToast('Poné el nombre del DJ.');
 
-  let err = null;
-  if (editId) {
-    const res = await sb.from('djs').update({ name, role, intro_text }).eq('id', editId);
-    err = res.error;
-  } else {
-    const res = await sb.from('djs').insert({ name, role, intro_text, is_approved: true });
-    err = res.error;
-  }
+  const res = editId
+    ? await sb.from('djs').update({ name, role, intro_text }).eq('id', editId)
+    : await sb.from('djs').insert({ name, role, intro_text, is_approved: true });
 
-  if (err) return showToast(err.message);
+  if (res.error) return showToast(res.error.message);
   cancelEditDj();
-  showToast(editId ? 'DJ actualizado.' : 'DJ guardado.');
-  initData();
+  showAdminBanner(editId ? `✓ DJ "${name}" actualizado.` : `✓ DJ "${name}" guardado.`);
+  await initData();
 }
 
 async function deleteDj(id) {
@@ -495,21 +922,21 @@ async function deleteDj(id) {
   const { error } = await sb.from('djs').delete().eq('id', id);
   if (error) return showToast(error.message);
   if (state.musicSource === id) state.musicSource = 'all_music';
-  showToast('DJ eliminado.');
-  initData();
+  showAdminBanner('DJ eliminado.');
+  await initData();
 }
 
 async function importYoutubePlaylist() {
   const url = document.getElementById('ytPlaylistUrl').value.trim();
   const statusEl = document.getElementById('playlistStatus');
-  if (!url) return showToast('Pegá el link de la playlist de YouTube.');
+  if (!url) return showToast('Pegá el link de la playlist.');
 
   statusEl.textContent = 'Leyendo playlist en YouTube...';
   try {
     const res = await fetch(`/api/yt-playlist?url=${encodeURIComponent(url)}`);
     const data = await res.json();
     if (!res.ok || !data.items || !data.items.length) {
-      statusEl.textContent = data.error || 'No se encontraron videos embebibles en esa playlist.';
+      statusEl.textContent = data.error || 'No se encontraron videos embebibles.';
       return;
     }
 
@@ -521,19 +948,18 @@ async function importYoutubePlaylist() {
       youtube_id: it.videoId,
       side,
       is_collective: djVal === 'collective',
-      dj_id: djVal === 'collective' ? null : djVal
+      dj_id: djVal === 'collective' ? null : djVal,
+      is_approved: true
     }));
 
     const { error } = await sb.from('tracks').insert(rows);
-    if (error) {
-      statusEl.textContent = 'Error al guardar: ' + error.message;
-      return;
-    }
+    if (error) return (statusEl.textContent = 'Error: ' + error.message);
 
     document.getElementById('ytPlaylistUrl').value = '';
-    statusEl.textContent = `¡Listo! Se importaron ${rows.length} canciones (de ${data.totalFound} encontradas).`;
-    showToast(`${rows.length} canciones importadas en bloque.`);
-    initData();
+    const msg = `✓ ¡LISTO! Se importaron ${rows.length} canciones a la radio.`;
+    statusEl.textContent = msg;
+    showAdminBanner(msg);
+    await initData();
   } catch (e) {
     statusEl.textContent = 'Error de conexión al importar playlist.';
   }
@@ -559,9 +985,8 @@ async function bulkAddTracks() {
         title: `Track YouTube (${directId})`,
         youtube_url: `https://www.youtube.com/watch?v=${directId}`,
         youtube_id: directId,
-        side,
-        is_collective: djVal === 'collective',
-        dj_id: djVal === 'collective' ? null : djVal
+        side, is_collective: djVal === 'collective',
+        dj_id: djVal === 'collective' ? null : djVal, is_approved: true
       });
       continue;
     }
@@ -575,16 +1000,11 @@ async function bulkAddTracks() {
           title: line.includes('-') ? line : best.title,
           youtube_url: `https://www.youtube.com/watch?v=${best.videoId}`,
           youtube_id: best.videoId,
-          side,
-          is_collective: djVal === 'collective',
-          dj_id: djVal === 'collective' ? null : djVal
+          side, is_collective: djVal === 'collective',
+          dj_id: djVal === 'collective' ? null : djVal, is_approved: true
         });
-      } else {
-        failed.push(line);
-      }
-    } catch (e) {
-      failed.push(line);
-    }
+      } else failed.push(line);
+    } catch (e) { failed.push(line); }
   }
 
   if (rows.length) {
@@ -593,59 +1013,48 @@ async function bulkAddTracks() {
   }
 
   document.getElementById('bulkTracksInput').value = failed.join('\n');
-  statusEl.textContent = failed.length
-    ? `Guardadas ${rows.length}. No encontradas (${failed.length}) quedaron arriba.`
-    : `¡Listo! Se guardaron las ${rows.length} canciones.`;
-  showToast(`${rows.length} canciones guardadas.`);
-  initData();
+  const msg = `✓ Se guardaron ${rows.length} canciones.` + (failed.length ? ` (${failed.length} no encontradas)` : '');
+  statusEl.textContent = msg;
+  showAdminBanner(msg);
+  await initData();
 }
 
 async function searchYoutube() {
   const query = document.getElementById('newTrackTitle').value.trim();
   const box = document.getElementById('ytSearchResults');
-  if (!query) return showToast('Escribí artista y canción para buscar.');
+  if (!query) return showToast('Escribí artista y canción.');
   box.innerHTML = '<div class="mono" style="font-size:11px; padding:8px;">Buscando en YouTube...</div>';
 
   try {
     const r = await fetch(`/api/yt-search?q=${encodeURIComponent(query)}`);
     const data = await r.json();
     if (!data.results || !data.results.length) {
-      box.innerHTML = '<div class="mono" style="font-size:11px; padding:8px; border:var(--border-thin);">No aparecieron resultados automáticos.</div>';
+      box.innerHTML = '<div class="mono" style="font-size:11px;">No aparecieron resultados automáticos.</div>';
       return;
     }
-
     box.innerHTML = '';
     data.results.forEach(item => {
       const div = document.createElement('div');
       div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px; border:var(--border-thin); margin-bottom:6px; font-family:var(--font-mono); font-size:11px;';
-      div.innerHTML = `
-        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-          <strong>${esc(item.title)}</strong> <span style="opacity:0.7;">(${esc(item.channel)})</span>
-        </span>
-        <button class="btn btn-primary btn-sm" style="flex-shrink:0;">+ Guardar</button>`;
+      div.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>${esc(item.title)}</strong></span><button class="btn btn-primary btn-sm">+ Guardar</button>`;
       div.querySelector('button').onclick = () => saveTrackDirect(item.title, item.videoId);
       box.appendChild(div);
     });
-  } catch (e) {
-    box.innerHTML = '<div class="mono" style="font-size:11px;">Error al buscar.</div>';
-  }
+  } catch (e) { box.innerHTML = '<div class="mono" style="font-size:11px;">Error al buscar.</div>'; }
 }
 
 async function saveTrackDirect(title, youtube_id) {
   const djVal = document.getElementById('newTrackDj').value;
   const side = document.getElementById('newTrackSide').value;
-  const youtube_url = `https://www.youtube.com/watch?v=${youtube_id}`;
-  const row = {
-    title, youtube_url, youtube_id, side,
-    is_collective: djVal === 'collective',
-    dj_id: djVal === 'collective' ? null : djVal
-  };
-  const { error } = await sb.from('tracks').insert(row);
+  const { error } = await sb.from('tracks').insert({
+    title, youtube_url: `https://www.youtube.com/watch?v=${youtube_id}`, youtube_id, side,
+    is_collective: djVal === 'collective', dj_id: djVal === 'collective' ? null : djVal, is_approved: true
+  });
   if (error) return showToast(error.message);
   document.getElementById('newTrackTitle').value = '';
   document.getElementById('ytSearchResults').innerHTML = '';
-  showToast(`Guardada: ${title}`);
-  initData();
+  showAdminBanner(`✓ Canción guardada: "${title}".`);
+  await initData();
 }
 
 async function createTrackManual() {
@@ -660,8 +1069,8 @@ async function createTrackManual() {
 async function deleteTrack(id) {
   const { error } = await sb.from('tracks').delete().eq('id', id);
   if (error) return showToast(error.message);
-  showToast('Canción eliminada.');
-  initData();
+  showAdminBanner('Canción eliminada.');
+  await initData();
 }
 
 let toastTimer = null;
@@ -673,4 +1082,5 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
 }
 
+renderGuestPicked();
 initData();

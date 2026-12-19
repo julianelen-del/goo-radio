@@ -56,11 +56,14 @@ module.exports = async (req, res) => {
       const xml = await response.text();
       const items = xml.match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
 
-      for (const item of items.slice(0, 100)) {
+      for (const item of items) {
         const encMatch =
           item.match(/<enclosure[^>]+url=["']([^"']+)["']/i) ||
           item.match(/<media:content[^>]+url=["']([^"']+)["']/i);
         if (!encMatch) continue;
+
+        const pubRaw = extractTag(item, 'pubDate');
+        const pubTime = pubRaw ? new Date(pubRaw).getTime() || 0 : 0;
 
         list.push({
           id: extractTag(item, 'guid') || encMatch[1],
@@ -69,9 +72,13 @@ module.exports = async (req, res) => {
           title: extractTag(item, 'title') || feed.sectionName,
           description: extractTag(item, 'description'),
           audio_url: encMatch[1],
-          duration: parseDuration(extractTag(item, 'itunes:duration'))
+          duration: parseDuration(extractTag(item, 'itunes:duration')),
+          pubTime
         });
       }
+
+      // Del último publicado (más nuevo) al primero (más antiguo)
+      list.sort((a, b) => b.pubTime - a.pubTime);
     } catch (e) {
       console.error('Error feed', feed.id, e);
     }

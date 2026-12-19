@@ -25,12 +25,13 @@
         <div class="logo-box" onclick="switchView('radio')">GOO</div>
         <div class="brand-meta">
           <strong>RADIO COLECTIVA · INTERACTIVA · MUTANTE</strong>
-          <span>AUDIO REAL + YOUTUBE + JACKPOT + ENCERRADOS AFUERA</span>
+          <span>MÚSICA + SECCIONES + JACKPOT + ENCERRADOS AFUERA</span>
         </div>
       </div>
 
       <nav>
         <button class="nav-btn active" data-view="radio" onclick="switchView('radio')">Radio</button>
+        <button class="nav-btn" data-view="invite" onclick="switchView('invite')">Goo Invita</button>
         <button class="nav-btn" data-view="admin" onclick="switchView('admin')">Admin</button>
         <div class="cassette-switch" onclick="toggleSide()">
           <span id="sideALabel" class="active-side">LADO A</span>
@@ -39,13 +40,28 @@
       </nav>
     </header>
 
-    <!-- RADIO -->
+    <!-- BANNER CENTRAL GOO INVITA -->
+    <div class="invite-banner" onclick="switchView('invite')">
+      <div>
+        <div class="invite-banner-title">GOO INVITA: HABLÁ Y MUSICALIZÁ COMO INVITADO</div>
+        <div class="invite-banner-sub">Grabá un audio (15s a 3m) para una sección o sumá hasta 5 canciones como DJ invitado. Sale al aire cuando GOO dé el OK.</div>
+      </div>
+      <span class="btn btn-primary btn-sm">Participar ahora ▶</span>
+    </div>
+
+    <!-- VIEW 1: RADIO -->
     <section id="view-radio" class="view active">
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
             <span id="playerBlockLabel">LISTO PARA TRANSMITIR</span>
             <button class="btn btn-primary btn-sm" onclick="triggerHotline()">☎ 1-800-GOO</button>
+          </div>
+
+          <!-- BANDA VISIBLE QUE DICE SIEMPRE QUÉ DJ PROGRAMÓ LA MÚSICA -->
+          <div class="yt-dj-strip" id="djCreditStrip">
+            <span>PROGRAMADO POR: <strong id="djCreditName">GOO</strong></span>
+            <span id="djCreditSection">ESPERANDO PLAY</span>
           </div>
 
           <div id="monitorScreen" class="screen-box paused">
@@ -60,7 +76,7 @@
             <div class="screen-center">
               <span id="screenSectionBadge" class="badge badge-red">GOO</span>
               <div id="screenTitle" class="art-title">Dale Play para escuchar Goo</div>
-              <div id="screenSubtitle" class="art-sub">Lo que viene es sorpresa. Sintonizá cuando quieras.</div>
+              <div id="screenSubtitle" class="art-sub">Lo que viene es sorpresa. 4 a 5 canciones entre bloques.</div>
             </div>
 
             <div class="screen-top">
@@ -119,14 +135,125 @@
         <div class="card">
           <div class="card-header">
             <span>SONANDO Y RECIENTES (SIN SPOILERS)</span>
-            <span class="mono" id="queueCount" style="font-size:11px;">EN ESPERA</span>
+            <span class="mono" id="queueCount" style="font-size:11px;">SIN SPOILERS</span>
           </div>
-          <ul id="queueList" class="queue-list" style="max-height:480px; overflow-y:auto;"></ul>
+          <ul id="queueList" class="queue-list" style="max-height:520px; overflow-y:auto;"></ul>
         </div>
       </div>
     </section>
 
-    <!-- ADMIN -->
+    <!-- VIEW 2: GOO INVITA (HABLÁ Y MUSICALIZÁ COMO INVITADO) -->
+    <section id="view-invite" class="view">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <span>GOO INVITA · PARTICIPÁ DESDE TU CELULAR O COMPUTADORA</span>
+          <button class="btn btn-sm" onclick="switchView('radio')">← Volver a la Radio</button>
+        </div>
+        <p class="mono" style="font-size:12px; margin:0;">
+          Podés hacer una o ambas cosas. Todo lo que mandes queda guardado y <strong>saldrá al aire cuando GOO le dé el OK</strong>.
+        </p>
+      </div>
+
+      <div class="grid-equal">
+        <!-- OPCIÓN A: GRABAR O SUBIR AUDIO PARA UNA SECCIÓN -->
+        <div class="card">
+          <div class="card-header">
+            <span>OPCIÓN 1: HABLÁ EN UNA SECCIÓN (15S A 3M)</span>
+            <span class="badge badge-red">VOZ</span>
+          </div>
+
+          <div class="step-box">
+            <strong>Paso 1:</strong> Poné tu nombre, elegí la sección y escribí de qué vas a hablar.<br>
+            <strong>Paso 2:</strong> Grabate acá mismo (o subí un audio de tu celular/PC). Tiene que durar entre <strong>15 segundos y 3 minutos</strong>.<br>
+            <strong>Paso 3:</strong> Tocá Enviar. Saldrá al aire cuando GOO le dé el OK.
+          </div>
+
+          <label class="field-label">Tu nombre o apodo</label>
+          <input type="text" id="invAuthor" placeholder="Ej: Lucía" />
+
+          <label class="field-label">Elegí la sección</label>
+          <select id="invSection"></select>
+
+          <label class="field-label">Título corto (¿de qué trata?)</label>
+          <input type="text" id="invTitle" placeholder="Ej: Recomiendo la peli Aftersun / Receta de chipá" />
+
+          <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
+            <button id="invTabRec" class="btn btn-sm btn-ink" onclick="setInviteAudioMode('record')">🎙 Grabar con micrófono</button>
+            <button id="invTabUp" class="btn btn-sm" onclick="setInviteAudioMode('upload')">📁 Subir archivo de audio</button>
+          </div>
+
+          <div id="invRecBox" class="rec-box">
+            <div class="mono" style="font-size:11px; color:var(--ink-muted);">MÍNIMO 00:15 · MÁXIMO 03:00</div>
+            <div id="invRecTimer" class="rec-timer">00:00</div>
+            <button id="invRecBtn" class="btn btn-primary" onclick="toggleInviteRecording()">● Empezar a grabar</button>
+            <div id="invRecStatus" class="mono" style="font-size:11px; margin-top:8px; color:var(--ink-muted);">
+              Tocá el botón rojo y aceptá el permiso del micrófono.
+            </div>
+            <audio id="invRecPreview" controls style="display:none; width:100%; margin-top:10px;"></audio>
+          </div>
+
+          <div id="invUpBox" class="rec-box" style="display:none;">
+            <div class="mono" style="font-size:11px; margin-bottom:8px;">Elegí un archivo (.mp3, .m4a, .wav, .ogg) de 15s a 3m:</div>
+            <input type="file" id="invFileInput" accept="audio/*" onchange="handleInviteFile(this)" style="font-family:var(--font-mono); font-size:12px;" />
+            <div id="invUpStatus" class="mono" style="font-size:11px; margin-top:8px; color:var(--ink-muted);"></div>
+          </div>
+
+          <label class="field-label">¿Cómo querés presentarte?</label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; font-family:var(--font-mono); font-size:12px;">
+            <label class="pill-check"><input type="radio" name="invIntro" value="self" checked> Me presento yo en el audio</label>
+            <label class="pill-check"><input type="radio" name="invIntro" value="ai"> Que me presente Goo</label>
+          </div>
+
+          <button id="invSubmitAudioBtn" class="btn btn-primary" style="width:100%; margin-top:14px;" onclick="submitGuestAudio()">Enviar audio a GOO ▶</button>
+          <div id="invAudioDoneBanner" class="notice-box"></div>
+        </div>
+
+        <!-- OPCIÓN B: MUSICALIZÁ COMO DJ INVITADO -->
+        <div class="card">
+          <div class="card-header">
+            <span>OPCIÓN 2: MUSICALIZÁ COMO DJ INVITADO (HASTA 5 TEMAS)</span>
+            <span class="badge badge-ink">MÚSICA</span>
+          </div>
+
+          <div class="step-box">
+            <strong>Paso 1:</strong> Poné tu nombre de DJ invitado y contá en una línea tu selección.<br>
+            <strong>Paso 2:</strong> Buscá hasta <strong>5 canciones</strong> por artista y tema (o pegá links de YouTube).<br>
+            <strong>Paso 3:</strong> Tocá Enviar. Tu bloque saldrá al aire cuando GOO le dé el OK.
+          </div>
+
+          <label class="field-label">Tu nombre como DJ invitado</label>
+          <input type="text" id="guestDjName" placeholder="Ej: Sofía (Especial Rock Nacional 90s)" />
+
+          <label class="field-label">Frase de presentación (opcional)</label>
+          <input type="text" id="guestDjBio" placeholder="Ej: 5 canciones para escuchar de noche" />
+
+          <label class="field-label">Buscá canciones para sumar (máximo 5)</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="guestSongQuery" placeholder="Ej: Babasónicos - Montañas de agua" onkeydown="if(event.key==='Enter') searchGuestSongs()" />
+            <button class="btn btn-primary btn-sm" style="flex-shrink:0;" onclick="searchGuestSongs()">🔍 Buscar</button>
+          </div>
+          <div id="guestSearchResults" style="margin-top:8px;"></div>
+
+          <label class="field-label">O pegá un link directo de YouTube + Título</label>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <input type="text" id="guestManualTitle" placeholder="Artista - Tema" style="flex:1; min-width:140px;" />
+            <input type="url" id="guestManualUrl" placeholder="https://youtube.com/watch?v=..." style="flex:1; min-width:160px;" />
+            <button class="btn btn-sm" onclick="addGuestManualSong()">+ Sumar</button>
+          </div>
+
+          <div class="card-header" style="margin-top:16px;">
+            <span>TUS CANCIONES ELEGIDAS</span>
+            <span class="badge badge-ink" id="guestSongCountBadge">0 / 5</span>
+          </div>
+          <ul id="guestPickedList" class="queue-list"></ul>
+
+          <button class="btn btn-primary" style="width:100%; margin-top:14px;" onclick="submitGuestDj()">Enviar selección de DJ a GOO ▶</button>
+          <div id="invDjDoneBanner" class="notice-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: ADMIN -->
     <section id="view-admin" class="view">
       <div id="adminLoginCard" class="card" style="max-width:460px; margin:0 auto;">
         <div class="card-header"><span>INGRESO ADMIN · GOO</span></div>
@@ -138,9 +265,30 @@
       </div>
 
       <div id="adminDashboard" style="display:none;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
           <span class="badge badge-ink" id="adminUserBadge">ADMIN CONECTADO</span>
           <button class="btn btn-sm" onclick="adminLogout()">Cerrar sesión</button>
+        </div>
+
+        <div id="adminBannerMsg" class="notice-box"></div>
+
+        <!-- MODERACIÓN DE INVITADOS PENDIENTES -->
+        <div class="grid-equal" style="margin-bottom:16px;">
+          <div class="card">
+            <div class="card-header">
+              <span>AUDIOS PENDIENTES DE OK</span>
+              <span class="badge badge-red" id="pendingAudioCount">0 PENDIENTES</span>
+            </div>
+            <div id="pendingContribsList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <span>DJS INVITADOS PENDIENTES DE OK</span>
+              <span class="badge badge-red" id="pendingDjCount">0 PENDIENTES</span>
+            </div>
+            <div id="pendingDjsList"></div>
+          </div>
         </div>
 
         <div class="grid-equal">
@@ -162,11 +310,11 @@
               <button id="cancelDjEditBtn" class="btn btn-sm" style="display:none;" onclick="cancelEditDj()">Cancelar</button>
             </div>
 
-            <div class="card-header" style="margin-top:20px;"><span>DJS CARGADOS (EDITAR / BORRAR)</span></div>
+            <div class="card-header" style="margin-top:20px;"><span>DJS APROBADOS (EDITAR / BORRAR)</span></div>
             <ul id="adminDjList" class="queue-list" style="max-height:260px; overflow-y:auto;"></ul>
           </div>
 
-          <!-- TRACKS: PLAYLIST + CARGA MASIVA + BUSCADOR -->
+          <!-- TRACKS -->
           <div class="card">
             <div class="card-header"><span>CARGAR MÚSICA (EN BLOQUE O INDIVIDUAL)</span></div>
 
@@ -184,7 +332,6 @@
               </div>
             </div>
 
-            <!-- 1. PLAYLIST YOUTUBE -->
             <label class="field-label">1. Importar Playlist de YouTube entera</label>
             <div style="display:flex; gap:8px;">
               <input type="url" id="ytPlaylistUrl" placeholder="https://www.youtube.com/playlist?list=..." />
@@ -192,16 +339,14 @@
             </div>
             <div id="playlistStatus" class="mono" style="font-size:11px; margin-top:5px; color:var(--ink-muted);"></div>
 
-            <!-- 2. VARIAS CANCIONES JUNTAS -->
             <label class="field-label">2. Cargar varias canciones juntas (una por renglón)</label>
-            <textarea id="bulkTracksInput" rows="4" placeholder="Pavement - Gold Soundz&#10;Suárez - Río Paraná&#10;https://www.youtube.com/watch?v=..."></textarea>
+            <textarea id="bulkTracksInput" rows="3" placeholder="Pavement - Gold Soundz&#10;Suárez - Río Paraná"></textarea>
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
               <span id="bulkStatus" class="mono" style="font-size:11px; color:var(--ink-muted);">Acepta "Artista - Tema" o links.</span>
               <button class="btn btn-ink btn-sm" onclick="bulkAddTracks()">⚡ Buscar y guardar todas</button>
             </div>
 
-            <!-- 3. BÚSQUEDA INDIVIDUAL -->
-            <label class="field-label">3. Búsqueda individual (si querés elegir versión)</label>
+            <label class="field-label">3. Búsqueda individual</label>
             <div style="display:flex; gap:8px;">
               <input type="text" id="newTrackTitle" placeholder="Ej: Pixies - Debaser" onkeydown="if(event.key==='Enter') searchYoutube()" />
               <button class="btn btn-sm" style="flex-shrink:0;" onclick="searchYoutube()">🔍 Buscar</button>
@@ -213,7 +358,12 @@
               <button class="btn btn-sm" style="flex-shrink:0;" onclick="createTrackManual()">Guardar link</button>
             </div>
 
-            <div class="card-header" style="margin-top:20px;"><span>CANCIONES CARGADAS</span></div>
+            <div class="card-header" style="margin-top:20px;">
+              <span id="adminTrackCountBadge">CANCIONES CARGADAS (0)</span>
+              <select id="adminTrackFilterDj" onchange="renderAdminLists()" style="width:auto; padding:4px 8px; font-size:11px;">
+                <option value="all">Todos los DJs</option>
+              </select>
+            </div>
             <ul id="adminTrackList" class="queue-list" style="max-height:220px; overflow-y:auto;"></ul>
           </div>
         </div>

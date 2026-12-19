@@ -42,7 +42,7 @@ body.side-b {
 
 .mono { font-family: var(--font-mono); }
 .display { font-family: var(--font-display); text-transform: uppercase; letter-spacing: -0.02em; }
-.container { max-width: 1160px; margin: 0 auto; padding: 16px; }
+.container { max-width: 1160px; margin: 0 auto; padding: 14px; }
 
 .manifesto-bar {
   background: var(--ink);
@@ -69,7 +69,7 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 .brand { display: flex; align-items: center; gap: 14px; }
 .logo-box {
@@ -125,6 +125,33 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .cassette-switch span { padding: 7px 10px; }
 .cassette-switch .active-side { background: var(--accent); color: #fff; }
 
+/* CTA GOO INVITA EN HOME */
+.invite-banner {
+  background: var(--ink);
+  color: var(--surface);
+  border: var(--border);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.invite-banner:hover { border-color: var(--accent); }
+.invite-banner-title {
+  font-family: var(--font-display);
+  font-size: clamp(16px, 2.2vw, 22px);
+  line-height: 1.15;
+}
+.invite-banner-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  opacity: 0.85;
+  margin-top: 3px;
+}
+
 .view { display: none; }
 .view.active { display: block; }
 .grid-2 { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }
@@ -159,6 +186,19 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .badge-red { background: var(--accent); color: #fff; border-color: var(--ink); }
 .badge-ink { background: var(--ink); color: var(--surface); }
 
+.notice-box {
+  background: var(--ink);
+  color: var(--surface);
+  border: 2px solid var(--accent);
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  margin: 12px 0;
+  display: none;
+}
+.notice-box.show { display: block; }
+
 .screen-box {
   border: var(--border);
   background: #141413;
@@ -189,6 +229,20 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 }
 #ytPlayerContainer.visible { display: block; }
 #ytPlayerContainer iframe { width: 100%; height: 100%; border: 0; }
+
+.yt-dj-strip {
+  background: var(--ink);
+  color: var(--surface);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 8px 12px;
+  border: var(--border);
+  margin-bottom: 10px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 
 .screen-top {
   position: relative;
@@ -241,9 +295,9 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .btn-primary:hover { background: var(--accent); filter: brightness(0.9); }
 .btn-ink { background: var(--ink); color: var(--surface); }
 .btn-ink:hover { background: var(--ink); opacity: 0.9; }
-.btn-sm { padding: 6px 10px; font-size: 11px; }
+.btn-sm { padding: 7px 10px; font-size: 11px; }
 
-.progress-wrap { border: var(--border-thin); height: 14px; background: var(--surface-alt); margin: 12px 0 6px; cursor: pointer; }
+.progress-wrap { border: var(--border-thin); height: 14px; background: var(--surface-alt); margin: 10px 0 6px; cursor: pointer; }
 .progress-fill { height: 100%; background: var(--accent); width: 0%; }
 .time-row { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted); margin-bottom: 14px; }
 .controls-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -295,7 +349,24 @@ nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 }
 .queue-item:hover { background: var(--surface-alt); }
 .queue-item.current { background: var(--ink); color: var(--surface); }
-.queue-item.separator { opacity: 0.72; font-style: italic; }
+
+.step-box {
+  border: var(--border-thin);
+  background: var(--bg);
+  padding: 12px;
+  margin: 10px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.rec-box {
+  border: var(--border);
+  padding: 16px;
+  background: var(--bg);
+  text-align: center;
+  margin: 10px 0;
+}
+.rec-timer { font-family: var(--font-mono); font-size: 32px; font-weight: 700; margin: 6px 0; }
 
 label.field-label { display: block; font-family: var(--font-mono); font-size: 11px; font-weight: 700; text-transform: uppercase; margin: 12px 0 5px; }
 input[type="text"], input[type="email"], input[type="password"], input[type="url"], select, textarea {
