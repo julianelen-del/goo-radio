@@ -2,14 +2,29 @@ const FEEDS = [
   {
     id: 'jackpot',
     sectionName: 'Jackpot Cultural',
-    url: 'https://jackpot-cultural-app.vercel.app/podcast.xml'
+    url: 'https://jackpot-cultural-app.vercel.app/podcast.xml',
+    maxAgeDays: 7
   },
   {
     id: 'encerrados',
     sectionName: 'Encerrados Afuera Radio',
-    url: 'https://feeds.feedburner.com/Encerrados_Afuera_Podcasts'
+    url: 'https://feeds.feedburner.com/Encerrados_Afuera_Podcasts',
+    maxAgeDays: 365
   }
 ];
+
+function getLastSundayCutoffMs() {
+  const arOffsetMs = -3 * 60 * 60 * 1000;
+  const nowAr = new Date(Date.now() + arOffsetMs);
+  const day = nowAr.getUTCDay(); // 0 = Domingo
+  const sundayAr = new Date(Date.UTC(
+    nowAr.getUTCFullYear(),
+    nowAr.getUTCMonth(),
+    nowAr.getUTCDate() - day,
+    0, 0, 0, 0
+  ));
+  return sundayAr.getTime() - arOffsetMs;
+}
 
 function decodeXml(str = '') {
   return str
@@ -40,10 +55,13 @@ function extractTag(block, tag) {
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate');
+  const lastSundayMs = getLastSundayCutoffMs();
   const grouped = [];
 
   for (const feed of FEEDS) {
     const list = [];
+    const minPubMs = lastSundayMs - feed.maxAgeDays * 86400 * 1000;
+
     try {
       const response = await fetch(feed.url, {
         redirect: 'follow',
@@ -64,6 +82,7 @@ module.exports = async (req, res) => {
 
         const pubRaw = extractTag(item, 'pubDate');
         const pubTime = pubRaw ? new Date(pubRaw).getTime() || 0 : 0;
+        if (pubTime && pubTime < minPubMs) continue;
 
         list.push({
           id: extractTag(item, 'guid') || encMatch[1],
@@ -77,7 +96,6 @@ module.exports = async (req, res) => {
         });
       }
 
-      // Del último publicado (más nuevo) al primero (más antiguo)
       list.sort((a, b) => b.pubTime - a.pubTime);
     } catch (e) {
       console.error('Error feed', feed.id, e);

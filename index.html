@@ -289,7 +289,7 @@
 
         <div id="adminBannerMsg" class="notice-box"></div>
 
-        <!-- MODERACIÓN DE PENDIENTES -->
+        <!-- MODERACIÓN DE PENDIENTES + AUDIOS APROBADOS -->
         <div class="grid-equal" style="margin-bottom:14px;">
           <div class="card">
             <div class="card-header">
@@ -297,6 +297,11 @@
               <span class="badge badge-red" id="pendingAudioCount">0 PENDIENTE(S)</span>
             </div>
             <div id="pendingContribsList"></div>
+
+            <div class="card-header" style="margin-top:18px;">
+              <span id="approvedAudioCount">AUDIOS AL AIRE ESTA SEMANA (0)</span>
+            </div>
+            <ul id="adminApprovedContribsList" class="queue-list" style="max-height:180px; overflow-y:auto;"></ul>
           </div>
 
           <div class="card">

@@ -28,6 +28,7 @@ const state = {
   djs: [],
   tracks: [],
   contributions: [],
+  expiredContribs: [],
   podcastEpisodes: [],
   pendingContribs: [],
   pendingDjs: [],
@@ -50,6 +51,19 @@ let ytReady = false;
 let pendingYtVideoId = null;
 let progressTimer = null;
 let ytStuckTimer = null;
+
+function getLastSundayCutoffMs() {
+  const arOffsetMs = -3 * 60 * 60 * 1000;
+  const nowAr = new Date(Date.now() + arOffsetMs);
+  const day = nowAr.getUTCDay();
+  const sundayAr = new Date(Date.UTC(
+    nowAr.getUTCFullYear(),
+    nowAr.getUTCMonth(),
+    nowAr.getUTCDate() - day,
+    0, 0, 0, 0
+  ));
+  return sundayAr.getTime() - arOffsetMs;
+}
 
 // ====== VISUALIZADOR ANIMADO ======
 let vizFrameId = null;
@@ -236,7 +250,12 @@ async function initData() {
   if (!state.activeSections.length) state.activeSections = state.sections.map(s => s.id);
   state.djs = djRes.data || [];
   state.tracks = trkRes.data || [];
-  state.contributions = conRes.data || [];
+
+  const cutoffMs = getLastSundayCutoffMs();
+  const allApprovedContribs = conRes.data || [];
+  state.contributions = allApprovedContribs.filter(c => new Date(c.created_at).getTime() >= cutoffMs);
+  state.expiredContribs = allApprovedContribs.filter(c => new Date(c.created_at).getTime() < cutoffMs);
+
   state.podcastEpisodes = podRes.episodes || [];
   if (truRes.data && truRes.data.length) state.truths = truRes.data.map(t => t.text);
 
@@ -261,84 +280,95 @@ function buildQueue() {
     return t.dj_id === state.musicSource;
   });
 
+  let prioritySongs = [];
+  let regularSongs = [];
+  songs.forEach(t => {
+    const dj = state.djs.find(d => d.id === t.dj_id);
+    if (t.is_collective || (dj && dj.role === 'guest')) prioritySongs.push(t);
+    else regularSongs.push(t);
+  });
+
   let contribs = state.contributions.filter(c => state.activeSections.includes(c.section_id));
   let pods = state.podcastEpisodes.filter(p => state.activeSections.includes(p.section_id));
 
   if (state.orderMode === 'random_music') {
-    songs = shuffleArr(songs);
+    prioritySongs = shuffleArr(prioritySongs);
+    regularSongs = shuffleArr(regularSongs);
     contribs = shuffleArr(contribs);
   } else if (state.orderMode === 'all_random') {
-    songs = shuffleArr(songs);
+    prioritySongs = shuffleArr(prioritySongs);
+    regularSongs = shuffleArr(regularSongs);
     contribs = shuffleArr(contribs);
     pods = shuffleArr(pods);
   }
 
+  const orderedSongs = [...prioritySongs, ...regularSongs];
+
   const spokenPool = [];
-  const maxSpoken = Math.max(contribs.length, pods.length);
-  for (let i = 0; i < maxSpoken; i++) {
-    if (contribs[i]) {
-      const c = contribs[i];
-      const sec = state.sections.find(s => s.id === c.section_id) || { name: 'Goo' };
-      spokenPool.push({
-        kind: 'contrib',
-        sectionId: c.section_id,
-        sectionName: sec.name,
-        title: c.title,
-        audio_url: c.audio_url,
-        duration: c.duration_sec,
-        djName: c.author_name,
-        author: `Enviado por: ${c.author_name}`,
-        sepUrl: getSepUrl(c.section_id),
-        sepLabel: sec.name
-      });
-    }
-    if (pods[i]) {
-      const p = pods[i];
-      spokenPool.push({
-        kind: 'podcast',
-        sectionId: p.section_id,
-        sectionName: p.sectionName,
-        title: p.title,
-        audio_url: p.audio_url,
-        duration: p.duration,
-        djName: p.sectionName,
-        author: p.sectionName,
-        sepUrl: getSepUrl(p.section_id),
-        sepLabel: p.sectionName
-      });
-    }
-  }
+  contribs.forEach(c => {
+    const sec = state.sections.find(s => s.id === c.section_id) || { name: 'Goo' };
+    spokenPool.push({
+      kind: 'contrib',
+      sectionId: c.section_id,
+      sectionName: sec.name,
+      title: c.title,
+      audio_url: c.audio_url,
+      duration: c.duration_sec,
+      djName: c.author_name,
+      author: `Enviado por: ${c.author_name}`,
+      sepUrl: getSepUrl(c.section_id),
+      sepLabel: sec.name
+    });
+  });
+
+  pods.forEach(p => {
+    spokenPool.push({
+      kind: 'podcast',
+      sectionId: p.section_id,
+      sectionName: p.sectionName,
+      title: p.title,
+      audio_url: p.audio_url,
+      duration: p.duration,
+      djName: p.sectionName,
+      author: p.sectionName,
+      sepUrl: getSepUrl(p.section_id),
+      sepLabel: p.sectionName
+    });
+  });
 
   const wheel = [];
   let songCursor = 0;
   let spokenCursor = 0;
-  const totalCycles = Math.max(Math.ceil(songs.length / 4), spokenPool.length, 1);
+  const totalCycles = Math.max(Math.ceil(orderedSongs.length / 4), spokenPool.length, 1);
   const cappedCycles = Math.min(totalCycles, 45);
 
   for (let cycle = 0; cycle < cappedCycles; cycle++) {
-    if (songs.length) {
-      const songsInBlock = Math.min(songs.length, cycle % 2 === 0 ? 4 : 5);
+    if (orderedSongs.length) {
+      const songsInBlock = Math.min(orderedSongs.length, cycle % 2 === 0 ? 4 : 5);
+      let prevWasGuest = null;
+
       for (let j = 0; j < songsInBlock; j++) {
-        const s = songs[songCursor % songs.length];
+        const s = orderedSongs[songCursor % orderedSongs.length];
         songCursor++;
         const dj = state.djs.find(d => d.id === s.dj_id);
-        const isGuest = dj && dj.role === 'guest';
+        const isGuest = s.is_collective || (dj && dj.role === 'guest');
         const djLabel = s.is_collective
-          ? 'Selección Colectiva'
-          : (dj ? (isGuest ? `${dj.name} (DJ Invitado)` : dj.name) : 'GOO');
+          ? 'Selección Colectiva (Invitado)'
+          : (dj ? (dj.role === 'guest' ? `${dj.name} (DJ Invitado)` : dj.name) : 'GOO');
 
         const sepAudio = isGuest ? getSepUrl('goo_invita') : getSepUrl('general');
-        if (j === 0 && state.includeSeparators && sepAudio) {
+        if (state.includeSeparators && sepAudio && (j === 0 || (isGuest !== prevWasGuest && isGuest))) {
           wheel.push({
             kind: 'separator',
             sectionId: isGuest ? 'goo_invita' : 'general',
             sectionName: isGuest ? 'Goo Invita' : 'Goo Radio',
-            title: isGuest ? `Goo Invita: Te escuchamos (${dj.name})` : 'Goo Radio: sonidos para tapar pensamientos',
+            title: isGuest ? `Goo Invita: Te escuchamos (${djLabel})` : 'Goo Radio: sonidos para tapar pensamientos',
             djName: djLabel,
             duration: 5,
             audio_url: sepAudio
           });
         }
+        prevWasGuest = isGuest;
 
         wheel.push({
           kind: 'music',
@@ -1001,6 +1031,15 @@ function renderPendingModeration() {
     cWrap.appendChild(div);
   });
 
+  if (state.expiredContribs.length) {
+    const expDiv = document.createElement('div');
+    expDiv.style.cssText = 'margin-top:10px; padding-top:8px; border-top:var(--border-thin); font-family:var(--font-mono); font-size:11px;';
+    expDiv.innerHTML = `
+      <span style="opacity:0.8;">Hay ${state.expiredContribs.length} audio(s) de semanas pasadas ya ocultos de la radio.</span><br>
+      <button class="btn btn-sm" style="margin-top:6px;" onclick="cleanupExpiredContribs()">🗑 Borrar vencidos de Supabase</button>`;
+    cWrap.appendChild(expDiv);
+  }
+
   const dWrap = document.getElementById('pendingDjsList');
   document.getElementById('pendingDjCount').textContent = `${state.pendingDjs.length} PENDIENTE(S)`;
   dWrap.innerHTML = state.pendingDjs.length ? '' : '<p class="mono" style="font-size:12px; opacity:0.7;">No hay DJs invitados pendientes.</p>';
@@ -1038,6 +1077,32 @@ function renderPendingModeration() {
       </div>`;
     sWrap.appendChild(div);
   });
+}
+
+async function cleanupExpiredContribs() {
+  if (!state.expiredContribs.length) return;
+  const ids = state.expiredContribs.map(c => c.id);
+  const paths = state.expiredContribs
+    .map(c => decodeURIComponent((c.audio_url || '').split('/goo-audios/')[1]?.split('?')[0] || ''))
+    .filter(Boolean);
+  if (paths.length) await sb.storage.from('goo-audios').remove(paths);
+  const { error } = await sb.from('contributions').delete().in('id', ids);
+  if (error) return showToast(error.message);
+  showAdminBanner(`✓ Se eliminaron ${ids.length} audios vencidos.`);
+  await initData();
+}
+
+async function deleteApprovedContrib(id) {
+  if (!confirm('¿Eliminar este audio de la radio y de Supabase?')) return;
+  const target = state.contributions.find(c => c.id === id);
+  if (target && target.audio_url) {
+    const path = decodeURIComponent((target.audio_url.split('/goo-audios/')[1] || '').split('?')[0]);
+    if (path) await sb.storage.from('goo-audios').remove([path]);
+  }
+  const { error } = await sb.from('contributions').delete().eq('id', id);
+  if (error) return showToast(error.message);
+  showAdminBanner('✓ Audio eliminado de la radio.');
+  await initData();
 }
 
 function renderAdminSeparators() {
@@ -1125,6 +1190,24 @@ async function adminLogout() {
 }
 
 function renderAdminLists() {
+  const appAudioBadge = document.getElementById('approvedAudioCount');
+  const appAudioList = document.getElementById('adminApprovedContribsList');
+  if (appAudioBadge) appAudioBadge.textContent = `AUDIOS AL AIRE ESTA SEMANA (${state.contributions.length})`;
+  if (appAudioList) {
+    appAudioList.innerHTML = state.contributions.length ? '' : '<li class="queue-item" style="opacity:0.65;">Todavía no hay audios aprobados esta semana.</li>';
+    state.contributions.forEach(c => {
+      const sec = state.sections.find(s => s.id === c.section_id);
+      const li = document.createElement('li');
+      li.className = 'queue-item';
+      li.innerHTML = `
+        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+          ${esc(c.title)} <small style="opacity:0.7;">(${esc(c.author_name)} · ${esc(sec ? sec.name : c.section_id)})</small>
+        </span>
+        <button class="btn btn-sm" onclick="deleteApprovedContrib('${c.id}')">🗑</button>`;
+      appAudioList.appendChild(li);
+    });
+  }
+
   const djList = document.getElementById('adminDjList');
   if (djList) {
     djList.innerHTML = state.djs.length ? '' : '<li class="queue-item">No hay DJs aprobados.</li>';
