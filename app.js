@@ -7,7 +7,7 @@ const state = {
   isPlaying: false,
   hasStarted: false,
   includeSeparators: true,
-  orderMode: 'random_music', // Por defecto: música siempre al azar, podcasts del último al primero
+  orderMode: 'random_music',
   musicSource: 'all_music',
   allSections: [],
   sections: [],
@@ -34,7 +34,9 @@ const state = {
 const audioEl = document.getElementById('gooAudio');
 let ytPlayer = null;
 let ytReady = false;
+let pendingYtVideoId = null;
 let progressTimer = null;
+let ytStuckTimer = null;
 
 // ====== VISUALIZADOR ANIMADO ======
 let vizFrameId = null;
@@ -148,23 +150,48 @@ function shuffleArr(arr) {
   return copy;
 }
 
-window.onYouTubeIframeAPIReady = function () {
+function initYtPlayer() {
+  if (ytPlayer || !window.YT || !window.YT.Player) return;
   ytPlayer = new YT.Player('ytPlayer', {
     height: '100%',
     width: '100%',
-    playerVars: { playsinline: 1, rel: 0 },
+    playerVars: {
+      playsinline: 1,
+      autoplay: 1,
+      controls: 1,
+      rel: 0,
+      origin: window.location.origin
+    },
     events: {
-      onReady: () => { ytReady = true; },
+      onReady: () => {
+        ytReady = true;
+        if (pendingYtVideoId && state.isPlaying) {
+          const vid = pendingYtVideoId;
+          pendingYtVideoId = null;
+          ytPlayer.loadVideoById(vid);
+          ytPlayer.playVideo();
+        }
+      },
       onStateChange: (e) => {
-        if (e.data === YT.PlayerState.ENDED) nextTrack();
+        if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING) {
+          clearTimeout(ytStuckTimer);
+        }
+        if (e.data === YT.PlayerState.ENDED) {
+          clearTimeout(ytStuckTimer);
+          nextTrack();
+        }
       },
       onError: () => {
+        clearTimeout(ytStuckTimer);
         showToast('Video bloqueado por YouTube, saltando al siguiente...');
         nextTrack();
       }
     }
   });
-};
+}
+
+window.onYouTubeIframeAPIReady = initYtPlayer;
+if (window.YT && window.YT.Player) initYtPlayer();
 
 function esc(str = '') {
   return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -227,7 +254,6 @@ function buildQueue() {
   if (state.orderMode === 'random_music') {
     songs = shuffleArr(songs);
     contribs = shuffleArr(contribs);
-    // Los podcasts siguen del último al primero
   } else if (state.orderMode === 'all_random') {
     songs = shuffleArr(songs);
     contribs = shuffleArr(contribs);
@@ -289,7 +315,9 @@ function buildQueue() {
           ? 'Selección Colectiva'
           : (dj ? (isGuest ? `${dj.name} (DJ Invitado)` : dj.name) : 'GOO');
 
-        if (j === 0 && state.includeSeparators) {
+        const sepAudio = isGuest ? guestSepUrl : getSepUrl('goo_escucha');
+        // Solo agrega el separador si tiene un MP3 real cargado
+        if (j === 0 && state.includeSeparators && sepAudio) {
           wheel.push({
             kind: 'separator',
             sectionId: isGuest ? 'goo_invita' : 'goo_escucha',
@@ -297,7 +325,7 @@ function buildQueue() {
             title: isGuest ? `Goo Invita: Te escuchamos (${dj.name})` : `Separador · Música por ${djLabel}`,
             djName: djLabel,
             duration: 4,
-            audio_url: isGuest ? guestSepUrl : getSepUrl('goo_escucha')
+            audio_url: sepAudio
           });
         }
 
@@ -317,7 +345,7 @@ function buildQueue() {
     if (spokenPool.length) {
       const sp = spokenPool[spokenCursor % spokenPool.length];
       spokenCursor++;
-      if (state.includeSeparators) {
+      if (state.includeSeparators && sp.sepUrl) {
         wheel.push({
           kind: 'separator',
           sectionId: sp.sectionId,
@@ -436,19 +464,41 @@ function playCurrent() {
   state.hasStarted = true;
   updateDisplayOnly();
 
-  audioEl.pause();
-  if (ytReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
-  document.getElementById('ytPlayerContainer').classList.remove('visible');
   clearInterval(progressTimer);
+  clearTimeout(ytStuckTimer);
+  document.getElementById('timeElapsed').textContent = '00:00';
+  document.getElementById('progressFill').style.width = '0%';
 
   if (item.kind === 'music' && item.youtube_id) {
+    audioEl.pause();
     stopVisualizer();
     document.getElementById('ytPlayerContainer').classList.add('visible');
+
     if (!ytReady) {
-      setTimeout(() => { if (state.isPlaying) playCurrent(); }, 600);
-      return;
+      pendingYtVideoId = item.youtube_id;
+      initYtPlayer();
+    } else {
+      ytPlayer.loadVideoById(item.youtube_id);
+      ytPlayer.playVideo();
     }
-    ytPlayer.loadVideoById(item.youtube_id);
+
+    // Watchdog: si tras 4.5s sigue trabado sin arrancar, reintenta playVideo o salta al siguiente
+    ytStuckTimer = setTimeout(() => {
+      if (!state.isPlaying || !ytReady || !ytPlayer.getPlayerState) return;
+      const st = ytPlayer.getPlayerState();
+      if (st === -1 || st === 5) {
+        ytPlayer.playVideo();
+        ytStuckTimer = setTimeout(() => {
+          if (!state.isPlaying || !ytReady) return;
+          const st2 = ytPlayer.getPlayerState();
+          if (st2 === -1 || st2 === 5) {
+            showToast('Este video no arrancó automático, pasando al siguiente...');
+            nextTrack();
+          }
+        }, 3000);
+      }
+    }, 4500);
+
     progressTimer = setInterval(() => {
       if (ytReady && ytPlayer.getCurrentTime && ytPlayer.getDuration) {
         const cur = ytPlayer.getCurrentTime() || 0;
@@ -461,6 +511,9 @@ function playCurrent() {
     return;
   }
 
+  // Bloque de audio (podcast / aporte / separador)
+  if (ytReady && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+  document.getElementById('ytPlayerContainer').classList.remove('visible');
   startVisualizer();
 
   if (item.audio_url) {
@@ -475,7 +528,7 @@ function playCurrent() {
       document.getElementById('progressFill').style.width = `${(cur / Math.max(1, dur)) * 100}%`;
     }, 400);
   } else {
-    setTimeout(() => { if (state.isPlaying) nextTrack(); }, 1800);
+    nextTrack();
   }
 }
 
@@ -497,6 +550,7 @@ function togglePlay() {
     audioEl.pause();
     if (ytReady && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
     clearInterval(progressTimer);
+    clearTimeout(ytStuckTimer);
     stopVisualizer();
   }
 }
