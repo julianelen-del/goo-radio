@@ -4,7 +4,6 @@ const sb = window.supabase.createClient(
 );
 
 const state = {
-  side: 'A',
   isPlaying: false,
   hasStarted: false,
   includeSeparators: true,
@@ -36,6 +35,114 @@ const audioEl = document.getElementById('gooAudio');
 let ytPlayer = null;
 let ytReady = false;
 let progressTimer = null;
+
+// ====== VISUALIZADOR ANIMADO (PARA SECCIONES Y PODCASTS) ======
+let vizFrameId = null;
+let vizPhase = 0;
+
+function drawVisualizer(animate) {
+  const canvas = document.getElementById('gooVisualizer');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width && (canvas.width !== Math.round(rect.width) || canvas.height !== Math.round(rect.height))) {
+    canvas.width = Math.round(rect.width);
+    canvas.height = Math.round(rect.height);
+  }
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width || 600;
+  const H = canvas.height || 260;
+
+  ctx.clearRect(0, 0, W, H);
+  const item = state.queue[state.currentIndex] || {};
+  const kind = item.kind || 'contrib';
+  const sec = (item.sectionId || item.sectionName || '').toLowerCase();
+
+  // Carretes de cassette / cinta girando en las esquinas superiores/inferiores
+  const reelY = H * 0.5;
+  const leftX = W * 0.16;
+  const rightX = W * 0.84;
+  const radius = Math.min(W, H) * 0.16;
+
+  [leftX, rightX].forEach((cx, idx) => {
+    ctx.save();
+    ctx.translate(cx, reelY);
+    ctx.rotate(animate ? (idx === 0 ? vizPhase : vizPhase * 1.15) : 0.3);
+    ctx.strokeStyle = 'rgba(244, 242, 236, 0.16)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(214, 40, 40, 0.35)';
+    for (let s = 0; s < 3; s++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 4);
+      ctx.lineTo(0, radius - 4);
+      ctx.stroke();
+    }
+    ctx.restore();
+  });
+
+  // Motivo geométrico sutil según la sección
+  ctx.save();
+  if (sec.includes('ve') || sec.includes('mira')) {
+    // Marcos de cine / ópticos pulsando suave
+    const pulse = animate ? Math.sin(vizPhase * 2) * 8 : 0;
+    ctx.strokeStyle = 'rgba(214, 40, 40, 0.25)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(W * 0.24 - pulse, H * 0.16 - pulse * 0.5, W * 0.52 + pulse * 2, H * 0.68 + pulse);
+  } else if (sec.includes('encerrados') || sec.includes('jackpot') || kind === 'podcast') {
+    // Ondas radiales de radio / transmisión
+    for (let r = 1; r <= 3; r++) {
+      const rr = ((vizPhase * 28 + r * 36) % 110) + 20;
+      ctx.strokeStyle = `rgba(214, 40, 40, ${Math.max(0, 0.32 - rr / 400)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  // Osciloscopio doble en el centro
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(214, 40, 40, 0.55)';
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 6) {
+    const amp = animate ? (Math.sin(vizPhase * 3 + x * 0.02) * 14 + Math.cos(vizPhase * 5 - x * 0.04) * 7) : 2;
+    const y = H * 0.78 + amp;
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(244, 242, 236, 0.22)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 6) {
+    const amp = animate ? (Math.cos(vizPhase * 2.4 + x * 0.025) * 10) : 0;
+    const y = H * 0.22 + amp;
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  if (animate) {
+    vizPhase += 0.035;
+    vizFrameId = requestAnimationFrame(() => drawVisualizer(true));
+  }
+}
+
+function startVisualizer() {
+  cancelAnimationFrame(vizFrameId);
+  drawVisualizer(true);
+}
+
+function stopVisualizer() {
+  cancelAnimationFrame(vizFrameId);
+  drawVisualizer(false);
+}
 
 window.onYouTubeIframeAPIReady = function () {
   ytPlayer = new YT.Player('ytPlayer', {
@@ -113,11 +220,6 @@ function buildQueue() {
   let contribs = state.contributions.filter(c => state.activeSections.includes(c.section_id));
   let pods = state.podcastEpisodes.filter(p => state.activeSections.includes(p.section_id));
 
-  if (state.side === 'B') {
-    songs.sort((a, b) => (b.side === 'B' ? 1 : 0) - (a.side === 'B' ? 1 : 0));
-    contribs.sort((a, b) => (b.side === 'B' ? 1 : 0) - (a.side === 'B' ? 1 : 0));
-  }
-
   if (state.orderMode === 'random') {
     songs = [...songs].sort(() => Math.random() - 0.5);
     contribs = [...contribs].sort(() => Math.random() - 0.5);
@@ -132,6 +234,7 @@ function buildQueue() {
       const sec = state.sections.find(s => s.id === c.section_id) || { name: 'Goo' };
       spokenPool.push({
         kind: 'contrib',
+        sectionId: c.section_id,
         sectionName: sec.name,
         title: c.title,
         audio_url: c.audio_url,
@@ -146,6 +249,7 @@ function buildQueue() {
       const p = pods[i];
       spokenPool.push({
         kind: 'podcast',
+        sectionId: p.section_id,
         sectionName: p.sectionName,
         title: p.title,
         audio_url: p.audio_url,
@@ -180,6 +284,7 @@ function buildQueue() {
         if (j === 0 && state.includeSeparators) {
           wheel.push({
             kind: 'separator',
+            sectionId: isGuest ? 'goo_invita' : 'goo_escucha',
             sectionName: isGuest ? 'Goo Invita' : 'Música Goo',
             title: isGuest ? `Goo Invita: Te escuchamos (${dj.name})` : `Separador · Música por ${djLabel}`,
             djName: djLabel,
@@ -190,6 +295,7 @@ function buildQueue() {
 
         wheel.push({
           kind: 'music',
+          sectionId: 'musica',
           sectionName: isGuest ? 'Goo Invita' : 'Música Goo',
           title: s.title,
           youtube_id: s.youtube_id,
@@ -206,6 +312,7 @@ function buildQueue() {
       if (state.includeSeparators) {
         wheel.push({
           kind: 'separator',
+          sectionId: sp.sectionId,
           sectionName: sp.sectionName,
           title: `Separador · ${sp.sepLabel}`,
           djName: sp.djName,
@@ -320,6 +427,7 @@ function playCurrent() {
   clearInterval(progressTimer);
 
   if (item.kind === 'music' && item.youtube_id) {
+    stopVisualizer();
     document.getElementById('ytPlayerContainer').classList.add('visible');
     if (!ytReady) {
       setTimeout(() => { if (state.isPlaying) playCurrent(); }, 600);
@@ -337,6 +445,8 @@ function playCurrent() {
     }, 500);
     return;
   }
+
+  startVisualizer();
 
   if (item.audio_url) {
     audioEl.src = item.audio_url;
@@ -362,14 +472,17 @@ function togglePlay() {
     btn.textContent = '❚❚ Pausar Goo';
     screen.classList.remove('paused');
     document.getElementById('onAirStatus').textContent = 'AL AIRE';
+    document.getElementById('screenSerial').textContent = 'GOO // AL AIRE';
     playCurrent();
   } else {
     btn.textContent = '▶ Escuchar Goo';
     screen.classList.add('paused');
     document.getElementById('onAirStatus').textContent = 'EN PAUSA';
+    document.getElementById('screenSerial').textContent = 'GOO // EN PAUSA';
     audioEl.pause();
     if (ytReady && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
     clearInterval(progressTimer);
+    stopVisualizer();
   }
 }
 
@@ -404,15 +517,6 @@ function seekAudio(e) {
   } else if (audioEl.duration) {
     audioEl.currentTime = ratio * audioEl.duration;
   }
-}
-
-function triggerHotline() {
-  state.orderMode = 'random';
-  buildQueue();
-  state.currentIndex = Math.floor(Math.random() * state.queue.length);
-  if (!state.isPlaying) togglePlay();
-  else playCurrent();
-  showToast('☎ 1-800-GOO: "Buena suerte."');
 }
 
 function renderSelectors() {
@@ -467,14 +571,7 @@ function changeLiveMusic(v) { state.musicSource = v; buildQueue(); }
 function changeLiveOrder(v) { state.orderMode = v; buildQueue(); }
 function toggleSeparatorsOpt(on) { state.includeSeparators = on; buildQueue(); }
 function toggleCustomizePanel() { document.getElementById('customizePanel').classList.toggle('open'); }
-function toggleSide() {
-  state.side = state.side === 'A' ? 'B' : 'A';
-  document.body.classList.toggle('side-b', state.side === 'B');
-  document.getElementById('sideALabel').classList.toggle('active-side', state.side === 'A');
-  document.getElementById('sideBLabel').classList.toggle('active-side', state.side === 'B');
-  document.getElementById('screenSerial').textContent = `GOO // LADO ${state.side}`;
-  buildQueue();
-}
+
 function nextManifesto() {
   state.truthIdx = (state.truthIdx + 1) % state.truths.length;
   document.getElementById('manifestoText').textContent = state.truths[state.truthIdx];
@@ -617,7 +714,7 @@ async function submitGuestAudio() {
       duration_sec: invReadyDuration,
       source_type: invAudioMode === 'upload' ? 'web_upload' : 'web_record',
       intro_type: 'self',
-      side: state.side,
+      side: 'A',
       status: 'pending'
     });
     if (dbErr) throw dbErr;
@@ -980,7 +1077,7 @@ function renderAdminLists() {
       li.className = 'queue-item';
       li.innerHTML = `
         <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-          ${esc(t.title)} <small style="opacity:0.7;">(${esc(who)} · ${t.side})</small>
+          ${esc(t.title)} <small style="opacity:0.7;">(${esc(who)})</small>
         </span>
         <button class="btn btn-sm" onclick="deleteTrack('${t.id}')">🗑</button>`;
       trkList.appendChild(li);
@@ -1050,12 +1147,11 @@ async function importYoutubePlaylist() {
     }
 
     const djVal = document.getElementById('newTrackDj').value;
-    const side = document.getElementById('newTrackSide').value;
     const rows = data.items.map(it => ({
       title: it.title,
       youtube_url: `https://www.youtube.com/watch?v=${it.videoId}`,
       youtube_id: it.videoId,
-      side,
+      side: 'A',
       is_collective: djVal === 'collective',
       dj_id: djVal === 'collective' ? null : djVal,
       is_approved: true
@@ -1081,7 +1177,6 @@ async function bulkAddTracks() {
   if (!lines.length) return showToast('Escribí al menos una canción.');
 
   const djVal = document.getElementById('newTrackDj').value;
-  const side = document.getElementById('newTrackSide').value;
   const rows = [];
   const failed = [];
 
@@ -1094,7 +1189,7 @@ async function bulkAddTracks() {
         title: `Track YouTube (${directId})`,
         youtube_url: `https://www.youtube.com/watch?v=${directId}`,
         youtube_id: directId,
-        side, is_collective: djVal === 'collective',
+        side: 'A', is_collective: djVal === 'collective',
         dj_id: djVal === 'collective' ? null : djVal, is_approved: true
       });
       continue;
@@ -1109,7 +1204,7 @@ async function bulkAddTracks() {
           title: line.includes('-') ? line : best.title,
           youtube_url: `https://www.youtube.com/watch?v=${best.videoId}`,
           youtube_id: best.videoId,
-          side, is_collective: djVal === 'collective',
+          side: 'A', is_collective: djVal === 'collective',
           dj_id: djVal === 'collective' ? null : djVal, is_approved: true
         });
       } else failed.push(line);
@@ -1154,9 +1249,8 @@ async function searchYoutube() {
 
 async function saveTrackDirect(title, youtube_id) {
   const djVal = document.getElementById('newTrackDj').value;
-  const side = document.getElementById('newTrackSide').value;
   const { error } = await sb.from('tracks').insert({
-    title, youtube_url: `https://www.youtube.com/watch?v=${youtube_id}`, youtube_id, side,
+    title, youtube_url: `https://www.youtube.com/watch?v=${youtube_id}`, youtube_id, side: 'A',
     is_collective: djVal === 'collective', dj_id: djVal === 'collective' ? null : djVal, is_approved: true
   });
   if (error) return showToast(error.message);
@@ -1191,5 +1285,6 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3500);
 }
 
+stopVisualizer();
 renderGuestPicked();
 initData();

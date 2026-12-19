@@ -33,17 +33,13 @@
         <button class="nav-btn active" data-view="radio" onclick="switchView('radio')">Radio</button>
         <button class="nav-btn" data-view="invite" onclick="switchView('invite')">Goo Invita</button>
         <button class="nav-btn" data-view="admin" onclick="switchView('admin')">Admin</button>
-        <div class="cassette-switch" onclick="toggleSide()">
-          <span id="sideALabel" class="active-side">LADO A</span>
-          <span id="sideBLabel">LADO B</span>
-        </div>
       </nav>
     </header>
 
     <!-- BANNER CENTRAL GOO INVITA -->
     <div class="invite-banner" onclick="switchView('invite')">
       <div>
-        <div class="invite-banner-title">GOO INVITA: HABLÁ Y MUSICALIZÁ COMO INVITADO</div>
+        <div class="invite-banner-title">GOO INVITA: HABLÁ Y MUSICALIZÁ DESDE DONDE ESTÁS</div>
         <div class="invite-banner-sub">Grabá un audio (15s a 3m) para una sección o sumá hasta 5 canciones como DJ invitado. Sale al aire cuando GOO dé el OK.</div>
       </div>
       <span class="btn btn-primary btn-sm">Participar ahora ▶</span>
@@ -55,7 +51,7 @@
         <div class="card">
           <div class="card-header">
             <span id="playerBlockLabel">LISTO PARA TRANSMITIR</span>
-            <button class="btn btn-primary btn-sm" onclick="triggerHotline()">☎ 1-800-GOO</button>
+            <span class="mono" style="font-size:11px; color:var(--ink-muted);" id="liveHeaderTag">SIN SPOILERS</span>
           </div>
 
           <div class="yt-dj-strip" id="djCreditStrip">
@@ -65,11 +61,12 @@
 
           <div id="monitorScreen" class="screen-box paused">
             <div class="screen-halftone"></div>
+            <canvas id="gooVisualizer"></canvas>
             <div id="ytPlayerContainer"><div id="ytPlayer"></div></div>
 
             <div class="screen-top">
               <span><span class="on-air-dot"></span><span id="onAirStatus">LISTO</span></span>
-              <span id="screenSerial">GOO // LADO A</span>
+              <span id="screenSerial">GOO // RADIO MUTANTE</span>
             </div>
 
             <div class="screen-center">
@@ -145,7 +142,7 @@
     <section id="view-invite" class="view">
       <div class="card" style="margin-bottom:14px;">
         <div class="card-header">
-          <span>GOO INVITA · PARTICIPÁ DESDE TU CELULAR O COMPUTADORA</span>
+          <span>GOO INVITA · HABLÁ Y MUSICALIZÁ DESDE DONDE ESTÁS</span>
           <button class="btn btn-sm" onclick="switchView('radio')">← Volver a la Radio</button>
         </div>
         <p class="mono" style="font-size:12px; margin:0;">
@@ -355,19 +352,8 @@
           <div class="card">
             <div class="card-header"><span>CARGAR MÚSICA (EN BLOQUE O INDIVIDUAL)</span></div>
 
-            <div class="grid-equal">
-              <div>
-                <label class="field-label">Asignar a</label>
-                <select id="newTrackDj"></select>
-              </div>
-              <div>
-                <label class="field-label">Lado</label>
-                <select id="newTrackSide">
-                  <option value="A">Lado A</option>
-                  <option value="B">Lado B</option>
-                </select>
-              </div>
-            </div>
+            <label class="field-label">Asignar a</label>
+            <select id="newTrackDj"></select>
 
             <label class="field-label">1. Importar Playlist de YouTube entera</label>
             <div style="display:flex; gap:8px;">
