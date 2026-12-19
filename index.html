@@ -25,7 +25,7 @@
         <div class="logo-box" onclick="switchView('radio')">GOO</div>
         <div class="brand-meta">
           <strong>RADIO COLECTIVA · INTERACTIVA · MUTANTE</strong>
-          <span>AUDIO REAL + YOUTUBE + JACKPOT CULTURAL</span>
+          <span>AUDIO REAL + YOUTUBE + JACKPOT + ENCERRADOS AFUERA</span>
         </div>
       </div>
 
@@ -44,7 +44,7 @@
       <div class="grid-2">
         <div class="card">
           <div class="card-header">
-            <span id="playerBlockLabel">CARGANDO PROGRAMACIÓN...</span>
+            <span id="playerBlockLabel">LISTO PARA TRANSMITIR</span>
             <button class="btn btn-primary btn-sm" onclick="triggerHotline()">☎ 1-800-GOO</button>
           </div>
 
@@ -60,7 +60,7 @@
             <div class="screen-center">
               <span id="screenSectionBadge" class="badge badge-red">GOO</span>
               <div id="screenTitle" class="art-title">Dale Play para escuchar Goo</div>
-              <div id="screenSubtitle" class="art-sub">Conectando con Supabase y podcasts...</div>
+              <div id="screenSubtitle" class="art-sub">Lo que viene es sorpresa. Sintonizá cuando quieras.</div>
             </div>
 
             <div class="screen-top">
@@ -118,8 +118,8 @@
 
         <div class="card">
           <div class="card-header">
-            <span>LA RUEDA DE GOO</span>
-            <span class="mono" id="queueCount" style="font-size:11px;">0 BLOQUES</span>
+            <span>SONANDO Y RECIENTES (SIN SPOILERS)</span>
+            <span class="mono" id="queueCount" style="font-size:11px;">EN ESPERA</span>
           </div>
           <ul id="queueList" class="queue-list" style="max-height:480px; overflow-y:auto;"></ul>
         </div>
@@ -138,14 +138,16 @@
       </div>
 
       <div id="adminDashboard" style="display:none;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
           <span class="badge badge-ink" id="adminUserBadge">ADMIN CONECTADO</span>
           <button class="btn btn-sm" onclick="adminLogout()">Cerrar sesión</button>
         </div>
 
         <div class="grid-equal">
+          <!-- DJS -->
           <div class="card">
-            <div class="card-header"><span>AGREGAR DJ RESIDENTE / GOO INVITA</span></div>
+            <div class="card-header"><span id="djFormTitle">AGREGAR DJ RESIDENTE / GOO INVITA</span></div>
+            <input type="hidden" id="editingDjId" value="" />
             <label class="field-label">Nombre del DJ</label>
             <input type="text" id="newDjName" placeholder="Ej: Lucas (Indie 90s)" />
             <label class="field-label">Rol</label>
@@ -153,25 +155,66 @@
               <option value="resident">DJ Residente</option>
               <option value="guest">Goo Invita (Invitado)</option>
             </select>
-            <label class="field-label">Texto presentación (para Goo Invita)</label>
-            <input type="text" id="newDjIntro" placeholder="Ej: Hoy en Goo Invita recibimos a..." />
-            <button class="btn btn-primary" style="margin-top:12px;" onclick="createDj()">Guardar DJ</button>
+            <label class="field-label">Bio / Texto presentación</label>
+            <input type="text" id="newDjIntro" placeholder="Ej: Selección de guitarras 90s..." />
+            <div style="display:flex; gap:8px; margin-top:12px;">
+              <button id="saveDjBtn" class="btn btn-primary" onclick="saveDj()">Guardar DJ</button>
+              <button id="cancelDjEditBtn" class="btn btn-sm" style="display:none;" onclick="cancelEditDj()">Cancelar</button>
+            </div>
+
+            <div class="card-header" style="margin-top:20px;"><span>DJS CARGADOS (EDITAR / BORRAR)</span></div>
+            <ul id="adminDjList" class="queue-list" style="max-height:260px; overflow-y:auto;"></ul>
           </div>
 
+          <!-- TRACKS: PLAYLIST + CARGA MASIVA + BUSCADOR -->
           <div class="card">
-            <div class="card-header"><span>CARGAR CANCIÓN DE YOUTUBE</span></div>
-            <label class="field-label">Artista y título</label>
-            <input type="text" id="newTrackTitle" placeholder="Ej: Pavement - Gold Soundz" />
-            <label class="field-label">Link de YouTube</label>
-            <input type="url" id="newTrackUrl" placeholder="https://www.youtube.com/watch?v=..." />
-            <label class="field-label">Asignar a</label>
-            <select id="newTrackDj"></select>
-            <label class="field-label">Lado</label>
-            <select id="newTrackSide">
-              <option value="A">Lado A</option>
-              <option value="B">Lado B</option>
-            </select>
-            <button class="btn btn-ink" style="margin-top:12px;" onclick="createTrack()">Guardar canción</button>
+            <div class="card-header"><span>CARGAR MÚSICA (EN BLOQUE O INDIVIDUAL)</span></div>
+
+            <div class="grid-equal">
+              <div>
+                <label class="field-label">Asignar a</label>
+                <select id="newTrackDj"></select>
+              </div>
+              <div>
+                <label class="field-label">Lado</label>
+                <select id="newTrackSide">
+                  <option value="A">Lado A</option>
+                  <option value="B">Lado B</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 1. PLAYLIST YOUTUBE -->
+            <label class="field-label">1. Importar Playlist de YouTube entera</label>
+            <div style="display:flex; gap:8px;">
+              <input type="url" id="ytPlaylistUrl" placeholder="https://www.youtube.com/playlist?list=..." />
+              <button class="btn btn-primary btn-sm" style="flex-shrink:0;" onclick="importYoutubePlaylist()">📥 Importar</button>
+            </div>
+            <div id="playlistStatus" class="mono" style="font-size:11px; margin-top:5px; color:var(--ink-muted);"></div>
+
+            <!-- 2. VARIAS CANCIONES JUNTAS -->
+            <label class="field-label">2. Cargar varias canciones juntas (una por renglón)</label>
+            <textarea id="bulkTracksInput" rows="4" placeholder="Pavement - Gold Soundz&#10;Suárez - Río Paraná&#10;https://www.youtube.com/watch?v=..."></textarea>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:6px;">
+              <span id="bulkStatus" class="mono" style="font-size:11px; color:var(--ink-muted);">Acepta "Artista - Tema" o links.</span>
+              <button class="btn btn-ink btn-sm" onclick="bulkAddTracks()">⚡ Buscar y guardar todas</button>
+            </div>
+
+            <!-- 3. BÚSQUEDA INDIVIDUAL -->
+            <label class="field-label">3. Búsqueda individual (si querés elegir versión)</label>
+            <div style="display:flex; gap:8px;">
+              <input type="text" id="newTrackTitle" placeholder="Ej: Pixies - Debaser" onkeydown="if(event.key==='Enter') searchYoutube()" />
+              <button class="btn btn-sm" style="flex-shrink:0;" onclick="searchYoutube()">🔍 Buscar</button>
+            </div>
+            <div id="ytSearchResults" style="margin-top:8px;"></div>
+
+            <div style="display:flex; gap:8px; margin-top:8px;">
+              <input type="url" id="newTrackUrl" placeholder="O pegá un link directo..." />
+              <button class="btn btn-sm" style="flex-shrink:0;" onclick="createTrackManual()">Guardar link</button>
+            </div>
+
+            <div class="card-header" style="margin-top:20px;"><span>CANCIONES CARGADAS</span></div>
+            <ul id="adminTrackList" class="queue-list" style="max-height:220px; overflow-y:auto;"></ul>
           </div>
         </div>
       </div>
