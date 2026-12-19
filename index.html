@@ -72,7 +72,7 @@
             <div class="screen-center">
               <span id="screenSectionBadge" class="badge badge-red">GOO</span>
               <div id="screenTitle" class="art-title">Dale Play para escuchar Goo</div>
-              <div id="screenSubtitle" class="art-sub">Lo que viene es sorpresa. 4 a 5 canciones entre bloques.</div>
+              <div id="screenSubtitle" class="art-sub">Música al azar + secciones + podcasts. 4 a 5 temas entre bloques.</div>
             </div>
 
             <div class="screen-top">
@@ -100,7 +100,7 @@
 
           <div class="customize-bar">
             <button class="customize-toggle" onclick="toggleCustomizePanel()">
-              <span id="customizeSummary">SINTONÍA: TODO ACTIVO</span>
+              <span id="customizeSummary">SINTONÍA: TODO ACTIVO · MÚSICA AL AZAR</span>
               <span class="badge" id="customizeChevron">⚙ Personalizar / Filtrar ▾</span>
             </button>
             <div id="customizePanel" class="customize-panel">
@@ -113,8 +113,9 @@
                 <div>
                   <label class="field-label">Orden</label>
                   <select id="liveOrderSelect" onchange="changeLiveOrder(this.value)">
-                    <option value="sequential">En orden</option>
-                    <option value="random">Al azar</option>
+                    <option value="random_music">Música al azar · Podcasts último al 1°</option>
+                    <option value="all_random">Todo al azar</option>
+                    <option value="sequential">Todo en orden</option>
                   </select>
                 </div>
               </div>

@@ -7,7 +7,7 @@ const state = {
   isPlaying: false,
   hasStarted: false,
   includeSeparators: true,
-  orderMode: 'sequential',
+  orderMode: 'random_music', // Por defecto: música siempre al azar, podcasts del último al primero
   musicSource: 'all_music',
   allSections: [],
   sections: [],
@@ -36,7 +36,7 @@ let ytPlayer = null;
 let ytReady = false;
 let progressTimer = null;
 
-// ====== VISUALIZADOR ANIMADO (PARA SECCIONES Y PODCASTS) ======
+// ====== VISUALIZADOR ANIMADO ======
 let vizFrameId = null;
 let vizPhase = 0;
 
@@ -57,7 +57,6 @@ function drawVisualizer(animate) {
   const kind = item.kind || 'contrib';
   const sec = (item.sectionId || item.sectionName || '').toLowerCase();
 
-  // Carretes de cassette / cinta girando en las esquinas superiores/inferiores
   const reelY = H * 0.5;
   const leftX = W * 0.16;
   const rightX = W * 0.84;
@@ -84,16 +83,13 @@ function drawVisualizer(animate) {
     ctx.restore();
   });
 
-  // Motivo geométrico sutil según la sección
   ctx.save();
   if (sec.includes('ve') || sec.includes('mira')) {
-    // Marcos de cine / ópticos pulsando suave
     const pulse = animate ? Math.sin(vizPhase * 2) * 8 : 0;
     ctx.strokeStyle = 'rgba(214, 40, 40, 0.25)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(W * 0.24 - pulse, H * 0.16 - pulse * 0.5, W * 0.52 + pulse * 2, H * 0.68 + pulse);
   } else if (sec.includes('encerrados') || sec.includes('jackpot') || kind === 'podcast') {
-    // Ondas radiales de radio / transmisión
     for (let r = 1; r <= 3; r++) {
       const rr = ((vizPhase * 28 + r * 36) % 110) + 20;
       ctx.strokeStyle = `rgba(214, 40, 40, ${Math.max(0, 0.32 - rr / 400)})`;
@@ -105,7 +101,6 @@ function drawVisualizer(animate) {
   }
   ctx.restore();
 
-  // Osciloscopio doble en el centro
   ctx.lineWidth = 2;
   ctx.strokeStyle = 'rgba(214, 40, 40, 0.55)';
   ctx.beginPath();
@@ -142,6 +137,15 @@ function startVisualizer() {
 function stopVisualizer() {
   cancelAnimationFrame(vizFrameId);
   drawVisualizer(false);
+}
+
+function shuffleArr(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 window.onYouTubeIframeAPIReady = function () {
@@ -220,10 +224,14 @@ function buildQueue() {
   let contribs = state.contributions.filter(c => state.activeSections.includes(c.section_id));
   let pods = state.podcastEpisodes.filter(p => state.activeSections.includes(p.section_id));
 
-  if (state.orderMode === 'random') {
-    songs = [...songs].sort(() => Math.random() - 0.5);
-    contribs = [...contribs].sort(() => Math.random() - 0.5);
-    pods = [...pods].sort(() => Math.random() - 0.5);
+  if (state.orderMode === 'random_music') {
+    songs = shuffleArr(songs);
+    contribs = shuffleArr(contribs);
+    // Los podcasts siguen del último al primero
+  } else if (state.orderMode === 'all_random') {
+    songs = shuffleArr(songs);
+    contribs = shuffleArr(contribs);
+    pods = shuffleArr(pods);
   }
 
   const spokenPool = [];
@@ -326,8 +334,15 @@ function buildQueue() {
 
   state.queue = wheel;
   if (state.currentIndex >= wheel.length) state.currentIndex = 0;
+  updateCustomizeSummary();
   renderHistoryPanel();
   updateDisplayOnly();
+}
+
+function updateCustomizeSummary() {
+  const secTxt = state.activeSections.length === state.sections.length ? 'TODO ACTIVO' : `${state.activeSections.length} SECCIONES`;
+  const ordTxt = state.orderMode === 'sequential' ? 'EN ORDEN' : (state.orderMode === 'all_random' ? 'TODO AL AZAR' : 'MÚSICA AL AZAR');
+  document.getElementById('customizeSummary').textContent = `SINTONÍA: ${secTxt} · ${ordTxt}`;
 }
 
 function updateDisplayOnly() {
@@ -545,6 +560,8 @@ function renderSelectors() {
   });
   sel.innerHTML += `<option value="collective">Colectiva (oyentes)</option><option value="none">Sin música</option>`;
   sel.value = state.musicSource;
+
+  document.getElementById('liveOrderSelect').value = state.orderMode;
 
   const trackDjSel = document.getElementById('newTrackDj');
   if (trackDjSel) {
