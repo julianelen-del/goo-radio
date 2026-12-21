@@ -11,13 +11,13 @@ const MAX_PER_RUN = 5;
 
 const BUMPERS = [
   { fileName: "sep-general.mp3", script: "Gú Radio: sonidos para tapar pensamientos." },
-  { fileName: "sep-goo-invita.mp3", script: "Gú Invita: te escuchamos." },
-  { fileName: "sep-goo-ve.mp3", script: "Gú ve: cine y series." },
-  { fileName: "sep-goo-escucha.mp3", script: "Gú escucha: música." },
-  { fileName: "sep-goo-lee.mp3", script: "Gú lee: libros y lecturas." },
-  { fileName: "sep-goo-mira.mp3", script: "Gú mira: artes visuales." },
-  { fileName: "sep-goo-come.mp3", script: "Gú come: cocina y sabores." },
-  { fileName: "sep-goo-libre.mp3", script: "Estás escuchando Gú libre." },
+  { fileName: "sep-goo-invita.mp3", script: "Gú, invita: te escuchamos." },
+  { fileName: "sep-goo-ve.mp3", script: "Gú, ve: cine y series." },
+  { fileName: "sep-goo-escucha.mp3", script: "Gú, escucha: música." },
+  { fileName: "sep-goo-lee.mp3", script: "Gú, lee: libros y lecturas." },
+  { fileName: "sep-goo-mira.mp3", script: "Gú, mira: artes visuales." },
+  { fileName: "sep-goo-come.mp3", script: "Gú, come: cocina y sabores." },
+  { fileName: "sep-goo-libre.mp3", script: "Estás escuchando Gú, libre." },
   { fileName: "sep-encerrados.mp3", script: "En Gú: Encerrados Afuera Radio." },
   { fileName: "sep-jackpot.mp3", script: "En Gú: Jackpot Cultural." }
 ];
@@ -149,7 +149,10 @@ function mixBumper(voiceWav, bedWav, sfxInWav, sfxOutWav, outMp3, tmpDir, tag) {
 }
 
 async function generateVoiceWithRetry(ai, script, retries = 2) {
-  const prompt = `Lee en voz alta únicamente la siguiente frase corta en español rioplatense con tono relajado, seco y con actitud indie de radio alternativa de los 90:\n\n${script}`;
+  const prompt =
+    `Lee en voz alta únicamente la siguiente frase corta en español rioplatense, con tono relajado, seco y con actitud indie de radio alternativa de los 90. ` +
+    `MUY IMPORTANTE: pronuncia "Gú" exactamente como la sílaba española "gu" (igual que el inicio de "gusto" o "gusano"), terminando en una vocal "u" pura y limpia, SIN agregar ninguna letra "t", "d" ni sonido consonante al final (nunca digas "gut" ni "good"):\n\n${script}`;
+
   for (let attempt = 1; attempt <= retries; attempt++) {
     const response = await ai.models.generateContent({
       model: TTS_MODEL,
@@ -171,7 +174,12 @@ async function generateVoiceWithRetry(ai, script, retries = 2) {
 
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  const pending = BUMPERS.filter(b => !fs.existsSync(path.join(OUT_DIR, b.fileName)));
+  const forceRaw = (process.env.FORCE_FILES || "").trim();
+  const forceSet = new Set(forceRaw.split(",").map(s => s.trim()).filter(Boolean));
+
+  const pending = BUMPERS.filter(b =>
+    forceSet.has(b.fileName) || !fs.existsSync(path.join(OUT_DIR, b.fileName))
+  );
 
   if (!pending.length) {
     console.log("✓ Todos los separadores de Goo ya están generados en bumpers/.");
@@ -192,7 +200,7 @@ async function main() {
 
     const ai = new GoogleGenAI({ apiKey });
     const batch = pending.slice(0, MAX_PER_RUN);
-    console.log(`Generando ${batch.length} separador(es) de Goo (quedan ${pending.length - batch.length} pendientes)...`);
+    console.log(`Generando ${batch.length} separador(es) de Goo...`);
 
     for (let i = 0; i < batch.length; i++) {
       const item = batch[i];
@@ -205,7 +213,7 @@ async function main() {
       try {
         const b64 = await generateVoiceWithRetry(ai, item.script, 2);
         if (!b64) {
-          console.warn(`⚠ No llegó audio para ${item.fileName}, se saltea para no perder los anteriores.`);
+          console.warn(`⚠ No llegó audio para ${item.fileName}, se saltea.`);
           continue;
         }
 
@@ -224,7 +232,7 @@ async function main() {
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("quota")) {
-          console.warn("⚠ Cuota momentánea alcanzada. Se guardan los generados hasta acá; volvé a correr el workflow para completar los restantes.");
+          console.warn("⚠ Cuota momentánea alcanzada. Se guardan los generados hasta acá.");
           break;
         }
         console.warn(`⚠ Error en ${item.fileName}: ${msg}`);

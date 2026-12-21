@@ -2,6 +2,11 @@ name: Generar Separadores Goo
 
 on:
   workflow_dispatch:
+    inputs:
+      force_files:
+        description: "Archivos a rehacer separados por coma (ej: sep-goo-escucha.mp3)"
+        required: false
+        default: "sep-goo-escucha.mp3"
 
 permissions:
   contents: write
@@ -25,6 +30,7 @@ jobs:
       - name: Generar separadores de Goo
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FORCE_FILES: ${{ inputs.force_files }}
         run: node scripts/generate-bumpers.mjs
 
       - name: Guardar MP3 en el repo
@@ -33,5 +39,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add bumpers/
-          git diff --cached --quiet || git commit -m "Add generated Goo bumpers"
+          git diff --cached --quiet || git commit -m "Regenerate Goo bumpers"
           git push
